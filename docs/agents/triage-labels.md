@@ -8,4 +8,4 @@
 | ready-for-human | ready-for-human | Requires human implementation |
 | wontfix | wontfix | Will not be implemented |
 
-Use these exact labels in issue Status fields.
+Apply these labels directly to GitHub issues.

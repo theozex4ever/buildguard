@@ -8,7 +8,7 @@ Preserve existing work and verify changes before completion.
 
 ### Issue tracker
 
-Issues and specifications use local Markdown under `.scratch/`.
+Track issues and specifications in [BuildGuard GitHub Issues](https://github.com/theozex4ever/buildguard/issues).
 See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
