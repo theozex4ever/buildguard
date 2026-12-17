@@ -1,0 +1,95 @@
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("../fonts/ibm-plex-sans-var.woff2") format("woff2");
+  font-weight: 100 700;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("../fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #181a20;
+  --raised: #22252d;
+  --hover: #2b2f39;
+  --sunken: #14161b;
+  --divider: #383c48;
+  --edge: #717789;
+  --text: #f3f4fa;
+  --text-2: #b8bdcc;
+  --text-3: #9da3b5;
+  --violet: #b6a0ff;
+  --violet-hover: #c7b6ff;
+  --on-violet: #181a20;
+  --violet-tint: #2f2b45;
+
+  --pending: #a9afc0;
+  --testing: #86bbff;
+  --testing-tint: #202e44;
+  --red: #ff8f87;
+  --red-solid: #f0675f;
+  --on-red: #1d0f10;
+  --red-tint: #3d2529;
+  --amber: #f3c257;
+  --amber-tint: #3a3122;
+  --green: #6fd3a0;
+  --green-tint: #203a32;
+  --shadow: 0 12px 32px -8px rgb(0 0 0 / 0.55);
+
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.875rem;
+  --text-lg: 1rem;
+  --text-xl: 1.5rem;
+
+  --r-cell: 3px;
+  --r-control: 6px;
+  --r-panel: 10px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f3f8;
+  --raised: #ffffff;
+  --hover: #f1f0f7;
+  --sunken: #eaeaf2;
+  --divider: #d8d9e4;
+  --edge: #80869a;
+  --text: #1a1c25;
+  --text-2: #4a5064;
+  --text-3: #5d6377;
+  --violet: #5a3fc8;
+  --violet-hover: #4a31ae;
+  --on-violet: #ffffff;
+  --violet-tint: #ebe6fb;
+
+  --pending: #5d6377;
+  --testing: #1c5cae;
+  --testing-tint: #e2ecfa;
+  --red: #b02a24;
+  --red-solid: #c93a33;
+  --on-red: #ffffff;
+  --red-tint: #fbe7e5;
+  --amber: #7f5200;
+  --amber-tint: #fbefd3;
+  --green: #12693f;
+  --green-tint: #dcf1e6;
+  --shadow: 0 12px 32px -8px rgb(40 36 70 / 0.28);
+}
