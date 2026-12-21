@@ -7,6 +7,7 @@ proves it does not rely on an earlier run.
 import pytest
 
 from tests.integration.helpers import (
+    approval_count,
     approve,
     build_id_from,
     open_build,
@@ -22,7 +23,7 @@ def signoff_button_disabled(page):
 
 
 @pytest.mark.smoke
-def test_m1_same_build_retest(server, browser):
+def test_m1_same_build_retest(app, server, browser):
     # 1. Register Swordster 1047, Linux, develop, Debug, a1b2c3d. Expect Pending.
     response, page = register(browser, server)
     assert response.status_code == 200 and response.history[0].status_code == 303
@@ -46,6 +47,7 @@ def test_m1_same_build_retest(server, browser):
     rejected = approve(browser, server, build_id, current)
     assert rejected.status_code == 409
     assert "Blocked" in rejected.text
+    assert approval_count(app, build_id) == 0
     page = open_build(browser, server, build_id)
     assert not page.has("approval")
     assert revision(page) == current
@@ -68,6 +70,7 @@ def test_m1_same_build_retest(server, browser):
     # 5. Approve once. Reload: sign-off, both attempts in order, one current Pass.
     approved = approve(browser, server, build_id, revision(page))
     assert approved.status_code == 200 and approved.history[0].status_code == 303
+    assert approval_count(app, build_id) == 1
     page = open_build(browser, server, build_id)
     assert page.has("approval")
     assert page.one("approval")["attrs"]["data-approval-id"]

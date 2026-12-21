@@ -6,7 +6,7 @@ from flask import Blueprint, abort, flash, jsonify, redirect, render_template, r
 from sqlalchemy import text
 
 from app import services
-from app.db import transaction
+from app.db import StorageModeError, transaction
 from app.services import CONFIGURATIONS, PLATFORMS, Conflict, NotFound, ServiceError
 
 bp = Blueprint("main", __name__)
@@ -27,6 +27,14 @@ def mode_context():
     from flask import current_app
 
     return {"mode": current_app.config["MODE"]}
+
+
+@bp.app_errorhandler(StorageModeError)
+def storage_mode_error(exc):
+    return (
+        render_template("error.html", title="Storage unavailable", message=str(exc)),
+        503,
+    )
 
 
 @bp.get("/health")

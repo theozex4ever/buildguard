@@ -264,12 +264,13 @@ completed_checks:
   - "Two simultaneous attempts against one revision: one 303, one 409, one stored attempt"
   - "Registration keeps valid input on 422, rejects malformed commits and unsupported values, returns 409 on duplicates and accepts the same number on another platform"
   - "init-db repeatable and preserves records; seed-demo idempotent, refuses local databases; demo database refused in local mode"
+  - "Review fixes (GPT-6.2 Sol): mode stamp checked inside every transaction, so a running demo instance gets 503 after its file is initialized as local; non-ASCII and out-of-range build numbers return 422 with input retained; rejection tests count stored approval rows. New tests failed against the previous app code"
   - "Clean copy of tracked files: venv, pip install -e '.[test]', init-db, seed-demo and flask run served /health and the seeded build; make demo verified"
 changed_files: [.gitignore, pyproject.toml, alembic.ini, Makefile, app/, migrations/, tests/, .github/workflows/ci.yml, README.md, BuildGuard_AGENT_PLAN.md]
 commands_and_results:
   - "python -m ruff check . -> All checks passed"
   - "python -m pytest tests/unit -> 17 passed"
-  - "python -m pytest tests/integration -> 20 passed"
+  - "python -m pytest tests/integration -> 27 passed"
   - "python -m pytest tests/integration/test_m1_retest.py (run twice) -> 1 passed, 1 passed"
 evidence_paths: [tests/unit/test_release_rules.py, tests/integration/test_m1_retest.py, tests/integration/test_decision_server.py]
 blocked_checks:

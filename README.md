@@ -17,9 +17,9 @@ python -m flask --app app seed-demo
 python -m flask --app app run
 ```
 
-Open http://127.0.0.1:5000. `make demo` runs the last three commands. `init-db` is safe to repeat. `seed-demo` adds one synthetic build, 1046 Windows Release, and leaves existing records alone. `GET /health` returns `{"status": "ok"}` when the database is reachable.
+Open http://127.0.0.1:5000. `make demo` runs the last three commands. `init-db` is safe to repeat. `seed-demo` adds one synthetic build, 1046 Windows Release, and leaves existing records alone. `GET /health` returns `{"status": "ok"}` when the database is reachable and initialized for the current mode.
 
-Data stays in `instance/`, which Git ignores. Demo mode is the default and keeps synthetic records in `instance/buildguard-demo.sqlite`. Set `BUILDGUARD_MODE=local` for real verification records in `instance/buildguard-local.sqlite`. `init-db` stamps each database with its mode. The app refuses to open a database in the other mode, and `seed-demo` writes only to demo databases. `BUILDGUARD_DATABASE=/path/file.sqlite` selects a database file explicitly.
+Data stays in `instance/`, which Git ignores. Demo mode is the default and keeps synthetic records in `instance/buildguard-demo.sqlite`. Set `BUILDGUARD_MODE=local` for real verification records in `instance/buildguard-local.sqlite`. `init-db` stamps each database with its mode. Every request checks that stamp inside its transaction, so the app refuses a database in the other mode or one never initialized (HTTP 503). `seed-demo` writes only to demo databases. `BUILDGUARD_DATABASE=/path/file.sqlite` selects a database file explicitly.
 
 ### M1 retest
 

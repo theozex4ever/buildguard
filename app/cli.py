@@ -24,7 +24,7 @@ def stored_mode() -> str | None:
     engine = current_app.extensions["buildguard.engine"]
     if not inspect(engine).has_table("meta"):
         return None
-    with transaction() as session:
+    with transaction(check_mode=False) as session:
         return session.scalar(select(Meta.value).where(Meta.key == "mode"))
 
 
@@ -49,7 +49,7 @@ def init_db() -> str:
 
     from app.services import ensure_projects
 
-    with transaction() as session:
+    with transaction(check_mode=False) as session:
         if existing is None:
             session.add(Meta(key="mode", value=mode))
         ensure_projects(session)

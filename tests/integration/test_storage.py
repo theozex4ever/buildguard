@@ -5,6 +5,7 @@ from click import ClickException
 
 from app import create_app
 from app.cli import init_db, seed_demo
+from app.db import StorageModeError
 from app.services import list_builds, register_build
 from tests.integration.helpers import BUILD_1047
 
@@ -48,3 +49,22 @@ def test_modes_use_separate_default_files(tmp_path, monkeypatch):
     local = create_app({"MODE": "local"}, instance_path=str(tmp_path))
     assert demo.config["DATABASE"] != local.config["DATABASE"]
     assert demo.config["DATABASE"].endswith("buildguard-demo.sqlite")
+
+
+def test_running_demo_instance_cannot_write_a_database_later_initialized_as_local(tmp_path):
+    path = str(tmp_path / "shared.sqlite")
+    demo = create_app({"MODE": "demo", "DATABASE": path}, instance_path=str(tmp_path))
+    client = demo.test_client()
+    assert client.get("/health").status_code == 503  # not initialized yet
+
+    local = create_app({"MODE": "local", "DATABASE": path}, instance_path=str(tmp_path))
+    with local.app_context():
+        init_db()
+
+    response = client.post("/builds", data=BUILD_1047)
+    assert response.status_code == 503
+    assert b"not initialized for demo mode" in response.data
+    with demo.app_context(), pytest.raises(StorageModeError):
+        register_build(BUILD_1047)
+    with local.app_context():
+        assert list_builds() == []

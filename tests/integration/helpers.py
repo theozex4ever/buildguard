@@ -2,6 +2,10 @@ from __future__ import annotations
 
 import re
 
+from sqlalchemy import func, select
+
+from app.db import transaction
+from app.models import Approval
 from tests.conftest import Page
 
 BUILD_1047 = {
@@ -51,3 +55,11 @@ def approve(browser, server, build_id, rev, allow_redirects=True):
         data={"revision": rev},
         allow_redirects=allow_redirects,
     )
+
+
+def approval_count(app, build_id) -> int:
+    """Approval rows actually stored for a build, current or not."""
+    with app.app_context(), transaction() as session:
+        return session.scalar(
+            select(func.count()).select_from(Approval).where(Approval.build_id == build_id)
+        )

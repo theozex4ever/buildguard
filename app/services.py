@@ -22,6 +22,8 @@ from app.models import Approval, Attempt, Build, ChecklistItem, Project, utcnow
 PLATFORMS = ("Linux", "Windows")
 CONFIGURATIONS = ("Debug", "Release")
 COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
+BUILD_NUMBER_RE = re.compile(r"[0-9]{1,10}", re.ASCII)
+MAX_BUILD_NUMBER = 2_147_483_647
 REASON_REQUIRED = ("Fail", "Blocked")
 
 
@@ -110,8 +112,10 @@ def _validate(reg: Registration, known_projects: set[str]) -> CleanRegistration:
     number = 0
     if not reg.build_number:
         errors["build_number"] = "Enter a build number."
-    elif not reg.build_number.isdigit() or int(reg.build_number) <= 0:
-        errors["build_number"] = "Use a positive whole number."
+    elif not BUILD_NUMBER_RE.fullmatch(reg.build_number) or not (
+        0 < int(reg.build_number) <= MAX_BUILD_NUMBER
+    ):
+        errors["build_number"] = f"Use a whole number from 1 to {MAX_BUILD_NUMBER}."
     else:
         number = int(reg.build_number)
 

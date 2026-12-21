@@ -1,5 +1,7 @@
 """Registration validation through the HTML form (REG cases arrive in Selenium at M3)."""
 
+import pytest
+
 from tests.integration.helpers import BUILD_1047, build_id_from, register
 
 
@@ -58,3 +60,12 @@ def test_same_number_on_another_platform_is_a_different_build(server, browser):
     assert second.status_code == 200
     assert build_id_from(first.url) != build_id_from(second.url)
     assert BUILD_1047["build_number"] in second.text
+
+
+@pytest.mark.parametrize("number", ["0", "²", "١٠٤٧", "2147483648", "9223372036854775808", "1e3"])
+def test_out_of_range_or_non_ascii_build_numbers_are_rejected(server, browser, number):
+    response, page = register(browser, server, build_number=number)
+    assert response.status_code == 422
+    assert page.has("error-build_number")
+    assert field_value(page, "branch") == "develop"
+    assert field_value(page, "commit_hash") == "a1b2c3d"

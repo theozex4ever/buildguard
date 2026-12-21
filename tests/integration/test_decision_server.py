@@ -5,7 +5,15 @@ import threading
 import requests
 
 from tests.conftest import Page
-from tests.integration.helpers import approve, build_id_from, open_build, record, register, revision
+from tests.integration.helpers import (
+    approval_count,
+    approve,
+    build_id_from,
+    open_build,
+    record,
+    register,
+    revision,
+)
 
 
 def new_build(browser, server, **overrides):
@@ -20,31 +28,34 @@ def test_health_reports_ready(server):
     assert response.json() == {"status": "ok"}
 
 
-def test_direct_approval_is_rejected_for_pending_and_blocked_builds(server, browser):
+def test_direct_approval_is_rejected_for_pending_and_blocked_builds(app, server, browser):
     build_id, page = new_build(browser, server)
     pending = approve(browser, server, build_id, revision(page))
     assert pending.status_code == 409
     assert Page(pending.text).one("error-alert")["attrs"]["data-error-code"] == "not-eligible"
+    assert approval_count(app, build_id) == 0
 
     response, page = record(
         browser, server, build_id, revision(page), "Blocked", "Controller not detected"
     )
     blocked = approve(browser, server, build_id, revision(page))
     assert blocked.status_code == 409
+    assert approval_count(app, build_id) == 0
     assert not open_build(browser, server, build_id).has("approval")
 
 
-def test_stale_approval_is_rejected_and_records_nothing(server, browser):
+def test_stale_approval_is_rejected_and_records_nothing(app, server, browser):
     build_id, page = new_build(browser, server)
     stale = revision(page)
     record(browser, server, build_id, stale, "Pass")
     response = approve(browser, server, build_id, stale)
     assert response.status_code == 409
     assert Page(response.text).one("error-alert")["attrs"]["data-error-code"] == "stale-revision"
+    assert approval_count(app, build_id) == 0
     assert not open_build(browser, server, build_id).has("approval")
 
 
-def test_repeat_approval_returns_the_same_record(server, browser):
+def test_repeat_approval_returns_the_same_record(app, server, browser):
     build_id, page = new_build(browser, server)
     _, page = record(browser, server, build_id, revision(page), "Pass")
     rev = revision(page)
@@ -55,6 +66,7 @@ def test_repeat_approval_returns_the_same_record(server, browser):
     page = Page(second.text)
     assert page.one("approval")["attrs"]["data-approval-id"] == approval_id
     assert "already signed off" in page.text("notice")
+    assert approval_count(app, build_id) == 1
 
 
 def test_new_attempt_invalidates_sign_off_but_keeps_it(server, browser):
