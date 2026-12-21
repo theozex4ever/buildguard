@@ -1,0 +1,20 @@
+{% macro readiness(value) -%}
+{%- set tone = {'Pending': ('is-pending', 'i-pending'), 'Testing': ('is-testing', 'i-testing'),
+  'Blocked': ('is-blocked', 'i-stop'), 'Ready with warnings': ('is-warn', 'i-warning'),
+  'Ready': ('is-ready', 'i-ready'), 'Configuration error': ('is-blocked', 'i-warning')}[value] -%}
+<span class="state {{ tone[0] }}" data-testid="readiness"><svg class="icon" aria-hidden="true"><use href="#{{ tone[1] }}"/></svg>{{ value }}</span>
+{%- endmacro %}
+
+{% macro result(value) -%}
+{%- set tone = {'Pending': ('is-pending', 'i-pending'), 'Pass': ('is-ready', 'i-check'),
+  'Fail': ('is-blocked', 'i-cross'), 'Blocked': ('is-blocked', 'i-halt')}[value] -%}
+<span class="state {{ tone[0] }}"><svg class="icon" aria-hidden="true"><use href="#{{ tone[1] }}"/></svg>{{ value }}</span>
+{%- endmacro %}
+
+{% macro field_error(errors, name) -%}
+{%- if errors.get(name) %}
+<p class="field-error" id="{{ name }}-error" data-testid="error-{{ name }}">
+  <svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg>{{ errors[name] }}
+</p>
+{%- endif %}
+{%- endmacro %}

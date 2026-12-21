@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% from "_macros.html" import readiness, result, field_error %}
+{% block title %}Build {{ build.number }}{% endblock %}
+{% block content %}
+{% set decision = build.decision %}
+{% set approval = build.current_approval %}
+<div class="page-head">
+  <div>
+    <a class="back" href="{{ url_for('main.index') }}"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg>Builds</a>
+    <h1>{{ build.project }} build <span class="num" data-testid="build-number">{{ build.number }}</span></h1>
+    <p class="build-meta">
+      <span>{{ build.platform }} {{ build.configuration }}</span>
+      <span class="id">{{ build.branch }}</span>
+      {% if build.commit_hash %}<span class="id">{{ build.commit_hash }}</span>{% endif %}
+      <span>Registered <time datetime="{{ build.created_at|iso }}">{{ build.created_at|utc }}</time></span>
+      <span class="muted">Revision <span data-testid="revision">{{ build.revision }}</span></span>
+    </p>
+  </div>
+</div>
+
+{% if error %}
+<div class="alert is-error" role="alert" data-testid="error-alert" data-error-code="{{ error.code }}" style="margin-bottom: 1rem">
+  <svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg>
+  <div>
+    <p>{{ error.message }}</p>
+    {% if error.errors is defined %}<ul>{% for message in error.errors.values() %}<li>{{ message }}</li>{% endfor %}</ul>{% endif %}
+    {% if error.code == 'stale-revision' %}<a class="link" href="{{ url_for('main.build_detail', build_id=build.id) }}">Refresh this build</a>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="workspace">
+  <section class="panel is-flush" aria-labelledby="checklist-title">
+    <div class="panel-head" style="padding: 1rem 1.25rem 0.75rem"><h2 id="checklist-title" class="panel-title">Checklist</h2></div>
+    {% for item in build.items %}
+    {% set draft_here = draft and draft.case_code == item.case_code %}
+    {% set item_errors = error.errors if (draft_here and error.errors is defined) else {} %}
+    <article class="check" id="{{ item.case_code }}" data-testid="item-{{ item.case_code }}">
+      <div class="check-head">
+        <span class="id">{{ item.case_code }}</span>
+        <h3>{{ item.title }}</h3>
+        <span class="severity{% if item.priority == 'Critical' %} is-critical{% endif %}">{{ item.priority }}</span>
+        <span class="muted small">{{ 'Required' if item.required else 'Optional' }}</span>
+        <span data-testid="result-{{ item.case_code }}">{{ result(item.result) }}</span>
+      </div>
+
+      {% if item.attempts %}
+      <ol class="history" aria-label="{{ item.case_code }} attempts" data-testid="history-{{ item.case_code }}">
+        {% for a in item.attempts %}
+        <li data-testid="attempt-{{ item.case_code }}-{{ a.sequence }}">
+          <span class="muted small">#{{ a.sequence }}</span>
+          <span data-testid="attempt-result">{{ result(a.result) }}</span>
+          <span data-testid="attempt-notes">{{ a.notes or '—' }}</span>
+          <span class="event-meta"><time datetime="{{ a.recorded_at|iso }}">{{ a.recorded_at|utc }}</time></span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <p class="none">No attempts yet.</p>
+      {% endif %}
+
+      <form class="record" method="post" novalidate
+        action="{{ url_for('main.record_attempt', build_id=build.id, case_code=item.case_code) }}"
+        data-testid="attempt-form-{{ item.case_code }}">
+        <input type="hidden" name="revision" value="{{ build.revision }}">
+        {% set picked = draft.result if draft_here else '' %}
+        <fieldset class="choice{% if item_errors.get('result') %} has-error{% endif %}">
+          <legend>{{ 'Retest result' if item.attempts else 'Result' }}</legend>
+          <div class="segments">
+            {% for value, icon, tone in [('Pass', 'i-check', 'is-pass'), ('Fail', 'i-cross', 'is-fail'), ('Blocked', 'i-halt', 'is-halt')] %}
+            <label class="segment {{ tone }}">
+              <input type="radio" name="result" value="{{ value }}"{% if picked == value %} checked{% endif %} data-testid="result-input-{{ value }}">
+              <span><svg class="icon" aria-hidden="true"><use href="#{{ icon }}"/></svg>{{ value }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          {{ field_error(item_errors, 'result') }}
+        </fieldset>
+        <div class="field{% if item_errors.get('notes') %} has-error{% endif %}">
+          <label for="notes-{{ item.case_code }}">Notes</label>
+          <textarea class="control" id="notes-{{ item.case_code }}" name="notes" data-testid="notes-{{ item.case_code }}"
+            aria-describedby="notes-hint-{{ item.case_code }}">{{ draft.notes if draft_here else '' }}</textarea>
+          <p class="hint" id="notes-hint-{{ item.case_code }}">Optional for Pass. Describe the observed behaviour for Fail, or why the check could not run for Blocked.</p>
+          {{ field_error(item_errors, 'notes') }}
+        </div>
+        <div class="form-actions">
+          <button class="button" type="submit" data-testid="save-{{ item.case_code }}">Save result</button>
+        </div>
+      </form>
+    </article>
+    {% endfor %}
+  </section>
+
+  <aside class="panel summary" aria-labelledby="summary-title" data-testid="summary">
+    <h2 id="summary-title" class="sr-only">Release summary</h2>
+    <div>
+      <p class="muted small">Readiness</p>
+      <p class="readiness">{{ readiness(decision.readiness) }}</p>
+    </div>
+    {% if decision.reasons %}
+    <ul class="reasons" data-testid="reasons">
+      {% for r in decision.reasons %}
+      <li data-testid="reason" data-kind="{{ r.kind }}">{% if r.code %}<a class="link" href="#{{ r.code }}">{{ r.message }}</a>{% else %}{{ r.message }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    <div data-testid="signoff">
+      <p class="muted small">QA sign-off</p>
+      {% if approval %}
+      <p data-testid="approval" data-approval-id="{{ approval.id }}">
+        <span class="state is-approved"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Signed off</span>
+        at revision {{ approval.revision }}, <time datetime="{{ approval.approved_at|iso }}">{{ approval.approved_at|utc }}</time>
+      </p>
+      {% else %}
+      <form method="post" action="{{ url_for('main.approve', build_id=build.id) }}" class="stack" data-testid="approval-form">
+        <input type="hidden" name="revision" value="{{ build.revision }}">
+        {% if decision.needs_acknowledgement %}
+        <label class="check-label"><input type="checkbox" name="acknowledge_warnings" value="on" required> I acknowledge the current warnings</label>
+        {% endif %}
+        <button class="button is-primary is-wide" type="submit" data-testid="approve"
+          {% if not decision.eligible %}disabled aria-disabled="true" aria-describedby="approve-why"{% endif %}>Sign off this build</button>
+        {% if not decision.eligible %}<p class="hint" id="approve-why">Unavailable while the build is {{ decision.readiness }}.</p>{% endif %}
+      </form>
+      {% endif %}
+    </div>
+    {% set history = build.approvals|rejectattr('current')|list %}
+    {% if history %}
+    <div>
+      <p class="muted small">Earlier sign-offs</p>
+      <ul class="plain small">{% for a in history %}<li>Revision {{ a.revision }}, {{ a.approved_at|utc }}{% if a.revoked_at %} · revoked{% else %} · superseded by later evidence{% endif %}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    {% if build.release_notes %}
+    <div><p class="muted small">Release notes</p><p>{{ build.release_notes }}</p></div>
+    {% endif %}
+  </aside>
+</div>
+{% endblock %}

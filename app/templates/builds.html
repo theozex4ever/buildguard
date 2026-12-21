@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import readiness %}
+{% block title %}Builds{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Builds</h1></div></div>
+{% if builds %}
+<div class="panel is-flush">
+  <table class="table builds" data-testid="builds-table">
+    <thead>
+      <tr><th scope="col">Build</th><th scope="col">Project</th><th scope="col">Branch</th>
+        <th scope="col">Target</th><th scope="col">Readiness</th><th scope="col">QA sign-off</th></tr>
+    </thead>
+    <tbody>
+      {% for b in builds %}
+      <tr data-testid="build-row-{{ b.id }}">
+        <th scope="row"><a class="link is-cover num" href="{{ url_for('main.build_detail', build_id=b.id) }}">{{ b.number }}</a></th>
+        <td>{{ b.project }}</td>
+        <td class="cell-branch"><span class="clip id">{{ b.branch }}</span></td>
+        <td class="cell-target">{{ b.platform }} {{ b.configuration }}</td>
+        <td>{{ readiness(b.readiness) }}</td>
+        <td class="cell-sign">{% if b.signed_off %}<span class="state is-approved"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Signed off</span>{% else %}<span class="muted">Not signed off</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty" data-testid="empty-builds">
+  <h2>No builds yet</h2>
+  <p>Register a build to snapshot its checklist and start recording results.</p>
+  <a class="button is-primary" href="{{ url_for('main.new_build') }}">Register build</a>
+</div>
+{% endif %}
+{% endblock %}

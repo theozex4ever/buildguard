@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Generated data: databases, reports, evidence and private exports stay out of Git
+instance/
+*.sqlite
+*.sqlite3
+*.db
+reports/
+evidence/
+exports/
