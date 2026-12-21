@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "buildguard"
+version = "0.1.0"
+description = "Local game build verification and QA sign-off"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# Pinned after a clean Python 3.12 installation on 2026-12-20.
+dependencies = [
+  "Flask==3.1.3",
+  "SQLAlchemy==2.1.10",
+  "alembic==1.20.1",
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest==9.2.0",
+  "requests==2.34.2",
+  "ruff==0.17.8",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+app = ["templates/**/*", "static/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+  "smoke: fast end-to-end checks of the main journey",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["prototype"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

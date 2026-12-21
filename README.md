@@ -2,9 +2,45 @@
 
 # BuildGuard
 
-BuildGuard helps game testers track smoke checks, investigate failures and decide whether a build is ready for QA sign-off. The M0 prototype uses synthetic Swordster data. It runs locally without a game export, backend or package installation.
+BuildGuard helps game testers track smoke checks, investigate failures and decide whether a build is ready for QA sign-off. The M1 Flask application records one complete decision for a build with persistent storage. The M0 prototype shows the full planned workflow with synthetic Swordster data and runs without installation.
 
-## M0 walkthrough
+## M1 setup
+
+Requires Linux and Python 3.12. No game files, browser driver or network services are needed.
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[test]'
+python -m flask --app app init-db
+python -m flask --app app seed-demo
+python -m flask --app app run
+```
+
+Open http://127.0.0.1:5000. `make demo` runs the last three commands. `init-db` is safe to repeat. `seed-demo` adds one synthetic build, 1046 Windows Release, and leaves existing records alone. `GET /health` returns `{"status": "ok"}` when the database is reachable.
+
+Data stays in `instance/`, which Git ignores. Demo mode is the default and keeps synthetic records in `instance/buildguard-demo.sqlite`. Set `BUILDGUARD_MODE=local` for real verification records in `instance/buildguard-local.sqlite`. `init-db` stamps each database with its mode. The app refuses to open a database in the other mode, and `seed-demo` writes only to demo databases. `BUILDGUARD_DATABASE=/path/file.sqlite` selects a database file explicitly.
+
+### M1 retest
+
+1. Choose **Register build** and enter Swordster 1047, branch `develop`, commit `a1b2c3d`, Linux, Debug. Readiness is **Pending**.
+2. Record TC-005 as **Fail** with “Attack ignored after pause.” Readiness is **Blocked**, the summary names the failed check and sign-off is disabled.
+3. Reload. The failure and its note remain. Record **Pass** with “Retested after resetting controller bindings.” Readiness is **Ready**.
+4. Sign off. Both attempts stay in the history in order.
+
+The server checks readiness and the page revision again when it records a sign-off. A blocked or stale request returns HTTP 409 and records nothing. Every new attempt advances the revision, so an earlier sign-off no longer counts but stays in the history.
+
+### Checks
+
+```bash
+python -m ruff check .
+python -m pytest tests/unit         # RULE-01 to RULE-10 release decision combinations
+python -m pytest tests/integration  # M1 scenario and server rules against a live loopback server
+```
+
+`make check` runs all three. Integration tests start their own server on a free loopback port with a temporary database. Selenium coverage begins in M3. `.github/workflows/ci.yml` runs these checks on pull requests.
+
+## M0 prototype walkthrough
 
 Open [the prototype](prototype/index.html) in a desktop browser. The default workspace shows 1047 blocked and 1048 partway through regression. Press `?` for shortcuts.
 

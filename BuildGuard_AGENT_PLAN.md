@@ -1,6 +1,6 @@
 # BuildGuard | Game build verification and Selenium automation
 
-**Plan v2.0 · Theo Garcia · Scope frozen · M0 prototype verified**
+**Plan v2.0 · Theo Garcia · Scope frozen · M1 decision verified locally**
 
 BuildGuard is a local game QA tool for a single operator. A reviewer can reproduce the two-build workflow with synthetic Swordster data. A tester with trusted exports can verify startup automatically and record gameplay observations manually. QA sign-off records an assessment of one build. It cannot authorize deployment or establish the operator's identity.
 
@@ -253,23 +253,32 @@ Run the local CLI separately from Flask. Launch with a timeout and require a det
 Update at each stopping point with observed outcomes only. Inspect changes and rerun the last relevant check before resuming.
 
 ~~~yaml
-milestone: M0
-status: complete
+milestone: M1
+status: complete (hosted CI unverified)
 completed_checks:
-  - Keyboard-only registration through comparison and sign-off, including simulated 409 responses for 1047 and incomplete 1048
-  - Approved 1048 survived reload while 1047 remained blocked
-  - Failed save and stale revision retained the typed note through refresh and retry
-  - Dark, light and system settings, narrow layouts, empty and crowded scenarios
-changed_files: [prototype/, README.md, BuildGuard_AGENT_PLAN.md]
+  - "Release-rule test written first and failing (ModuleNotFoundError: app.rules) before app/rules.py existed; RULE-01 to RULE-10 now pass"
+  - "M1 same-build retest passes against a live loopback server: Pending, Blocked with reason and disabled sign-off, direct approval 409 with no record, failure and note persisted after reload, Ready, one sign-off, attempts Fail then Pass"
+  - "Scenario run twice in separate pytest processes with fresh database, server and client: both passed"
+  - "Direct rejection: pending, blocked and stale-revision approvals return 409 and create no approval"
+  - "Repeat approval of one revision returns the same record; a later attempt (even a repeat Pass) supersedes the sign-off and keeps it in history"
+  - "Two simultaneous attempts against one revision: one 303, one 409, one stored attempt"
+  - "Registration keeps valid input on 422, rejects malformed commits and unsupported values, returns 409 on duplicates and accepts the same number on another platform"
+  - "init-db repeatable and preserves records; seed-demo idempotent, refuses local databases; demo database refused in local mode"
+  - "Clean copy of tracked files: venv, pip install -e '.[test]', init-db, seed-demo and flask run served /health and the seeded build; make demo verified"
+changed_files: [.gitignore, pyproject.toml, alembic.ini, Makefile, app/, migrations/, tests/, .github/workflows/ci.yml, README.md, BuildGuard_AGENT_PLAN.md]
 commands_and_results:
-  - "node --check on all nine prototype scripts passed"
-  - "Chromium 159 temporary browser checks passed from file URLs with no external requests on initial load"
-  - "No page overflow at 320, 390, 720, 1024 and 1440 px on Overview or with doubled root text size across seven views"
-  - "git diff --check passed"
-evidence_paths: [README.md, docs/prototype.md]
-blocked_checks: []
+  - "python -m ruff check . -> All checks passed"
+  - "python -m pytest tests/unit -> 17 passed"
+  - "python -m pytest tests/integration -> 20 passed"
+  - "python -m pytest tests/integration/test_m1_retest.py (run twice) -> 1 passed, 1 passed"
+evidence_paths: [tests/unit/test_release_rules.py, tests/integration/test_m1_retest.py, tests/integration/test_decision_server.py]
+blocked_checks:
+  - "Hosted PR workflow not run: changes not pushed. Recovery: open a PR and confirm the CI job passes"
 decisions:
-  - "M0 uses browser storage and simulated responses. Higher build numbers on matching targets represent later builds."
-deferred_items: [Flask persistence, actual HTTP checks, Selenium, real exports]
-next_action: "On M1 authorization, inspect the current diff and replay the README walkthrough. Start with a failing release-rule test."
+  - "M1 scenario uses Requests against a real server as the fresh client; Selenium page objects arrive in M3 with Chrome (not installed on this machine)"
+  - "Demo and local data use separate SQLite files stamped with their mode at init-db"
+  - "Swordster uses the one-item TC-005 template in M1; the reference checklist replaces it in M2"
+  - "Flash messages use a per-installation secret in instance/secret_key"
+deferred_items: [M0 template integration, full checklist, overview and filters, corrections, revocation, defects, JSON API, Selenium, real exports]
+next_action: "On M2 authorization, rerun ruff and pytest, then integrate the M0 templates and switch Swordster to the reference checklist with a test for retest while another required item is pending."
 ~~~

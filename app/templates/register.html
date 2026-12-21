@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% from "_macros.html" import field_error %}
+{% block title %}Register build{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Register build</h1></div></div>
+<form class="panel form" method="post" action="{{ url_for('main.create_build') }}" novalidate data-testid="register-form">
+  {% if message %}
+  <div class="alert is-error" role="alert" data-testid="form-alert">
+    <svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg>
+    <div><p>{{ message }}</p></div>
+  </div>
+  {% endif %}
+  {% macro text_field(name, label, hint=None, mono=False, required=True) %}
+  <div class="field{% if errors.get(name) %} has-error{% endif %}">
+    <label for="{{ name }}">{{ label }}{% if not required %} <span class="muted">(optional)</span>{% endif %}</label>
+    <input class="control{% if mono %} is-mono{% endif %}" id="{{ name }}" name="{{ name }}" value="{{ form[name] }}"
+      {% if required %}required{% endif %} autocomplete="off" spellcheck="false"
+      {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% elif hint %}aria-describedby="{{ name }}-hint"{% endif %}>
+    {% if hint and not errors.get(name) %}<p class="hint" id="{{ name }}-hint">{{ hint }}</p>{% endif %}
+    {{ field_error(errors, name) }}
+  </div>
+  {% endmacro %}
+  {% macro choice_field(name, label, options) %}
+  <div class="field{% if errors.get(name) %} has-error{% endif %}">
+    <label for="{{ name }}">{{ label }}</label>
+    <select class="control" id="{{ name }}" name="{{ name }}" required
+      {% if errors.get(name) %}aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>
+      <option value="">Choose…</option>
+      {% for option in options %}<option{% if form[name] == option %} selected{% endif %}>{{ option }}</option>{% endfor %}
+    </select>
+    {{ field_error(errors, name) }}
+  </div>
+  {% endmacro %}
+  <div class="field-row">
+    {{ choice_field('project', 'Project', projects) }}
+    {{ text_field('build_number', 'Build number', mono=True) }}
+  </div>
+  <div class="field-row">
+    {{ text_field('branch', 'Branch', mono=True) }}
+    {{ text_field('commit_hash', 'Commit', '7 to 40 hexadecimal characters', mono=True, required=False) }}
+  </div>
+  <div class="field-row">
+    {{ choice_field('platform', 'Platform', platforms) }}
+    {{ choice_field('configuration', 'Configuration', configurations) }}
+  </div>
+  <div class="field">
+    <label for="release_notes">Release notes <span class="muted">(optional)</span></label>
+    <textarea class="control" id="release_notes" name="release_notes">{{ form.release_notes }}</textarea>
+  </div>
+  <div class="form-actions">
+    <button class="button is-primary" type="submit" data-testid="register-submit">Register build</button>
+    <a class="button is-quiet" href="{{ url_for('main.index') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

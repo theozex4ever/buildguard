@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}BuildGuard{% endblock %} · BuildGuard</title>
+  <meta name="theme-color" content="#181A20">
+  <link rel="icon" href="{{ url_for('static', filename='img/mark.svg') }}" type="image/svg+xml">
+  <script>
+    try {
+      if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';
+    } catch (_) {}
+  </script>
+  {% for sheet in ['tokens', 'base', 'components', 'app'] %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/' ~ sheet ~ '.css') }}">
+  {% endfor %}
+</head>
+<body>
+  {% include "_icons.html" %}
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="page">
+    <header class="topbar">
+      <a class="brand" href="{{ url_for('main.index') }}">
+        <img src="{{ url_for('static', filename='img/mark.svg') }}" alt=""> BuildGuard
+      </a>
+      <span class="mode-label" data-testid="mode-label">
+        {%- if mode == 'demo' %}Demo · synthetic records{% else %}Local verification{% endif -%}
+      </span>
+      <nav aria-label="Main">
+        <a class="button is-quiet is-small" href="{{ url_for('main.index') }}">Builds</a>
+        <a class="button is-small" href="{{ url_for('main.new_build') }}" data-testid="register-link">
+          <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Register build
+        </a>
+      </nav>
+    </header>
+    <main id="main" tabindex="-1">
+      {% with messages = get_flashed_messages() %}
+      {% for message in messages %}
+      <p class="notice" role="status" data-testid="notice">
+        <svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ message }}
+      </p>
+      {% endfor %}
+      {% endwith %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>
