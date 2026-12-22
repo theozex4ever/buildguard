@@ -73,6 +73,15 @@ def test_running_process_without_signal_times_out(launch_game, stub):
     assert "No readiness signal within 0.4 s" in attempt["notes"]
 
 
+def test_signal_from_a_game_that_buffers_its_output(launch_game, stub):
+    """Godot release builds do this. A pipe would hide the signal until the game exits."""
+    assert launch_game("buffered", options=("--timeout", "3")) == 0
+    assert only_attempt(stub)["result"] == "Pass"
+    log = log_text(only_attempt(stub))
+    assert READY in log
+    assert "\r" not in log and "\x1b" not in log, "terminal codes are left out of the log"
+
+
 def test_signal_in_the_game_log(launch_game, stub, export):
     before = fingerprint(export).sha256
     assert launch_game("log", options=("--log-file", "Saved/game.log")) == 0

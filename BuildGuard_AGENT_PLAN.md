@@ -254,7 +254,7 @@ Update at each stopping point with observed outcomes only. Inspect changes and r
 
 ~~~yaml
 milestone: M2 to M8
-status: complete locally, except real export verification (M7) and hosted CI (M6)
+status: "complete, except manual gameplay verification against a real export (M7)"
 scope: "The owner asked for the remaining milestones and a better interface in one pass. Additions are listed in ADR 0007"
 completed_checks:
   - "M2: full checklist, overview, filters, corrections, revocation, warnings and approval invalidation, with pages rendered in all four demo scenarios"
@@ -262,22 +262,22 @@ completed_checks:
   - "M4: flagship journey, dispositions, evidence validation, carry-forward and historical accuracy"
   - "M5: API responses checked against the OpenAPI document; API-06 race gives one success and one conflict"
   - "M6: smoke and regression commands run locally in Chrome and Firefox"
-  - "M7: fingerprint, demo isolation, launch success and controlled failures with a synthetic export"
+  - "M7: fingerprint, demo isolation, launch success and controlled failures with a synthetic export. One real Swordster Linux build recorded a Pass, and the same build without its .pck a Fail (docs/runner.md)"
   - "M8: README, demo recording, matrix and samples. A copy of the files in a new virtual environment ran make demo, make check (657 passed) and make smoke (6 passed)"
 commands_and_results:
   - "python -m ruff check . and ruff format --check . -> clean"
-  - "pytest over all six suites, Chrome 159 -> 704 passed in 157.68 s"
-  - "pytest tests/ui --browser firefox, Firefox 162 -> 45 passed, 2 skipped (Chrome-only features)"
+  - "pytest over all six suites, Chrome 159 -> 717 passed in 174.13 s"
+  - "pytest tests/ui --browser firefox, Firefox 162 -> 46 passed, 2 skipped (Chrome-only features)"
   - "Lighthouse accessibility on Overview, a build and a defect -> 100 each"
 evidence_paths: [docs/test-matrix.md, docs/samples/, docs/images/, tests/]
 blocked_checks:
-  - "Real Swordster exports: none available, so real startup and manual gameplay verification are unverified. Recovery: follow docs/runner.md with a trusted export"
-  - "Hosted CI not run: changes not pushed. Recovery: open a PR and confirm lint, tests and smoke pass, then add the badge"
+  - "Manual gameplay checks on a real export: not done. They need a tester playing two builds. Swordster also has no Linux export preset or readiness line of its own"
+  - "Hosted Firefox regression not run. Recovery: start the CI workflow by hand"
   - "--headed not run"
 decisions:
   - "Reads share one cached snapshot keyed by the newest event (ADR 0007)"
   - "A duplicate must be covered by its original on every affected build (ADR 0007)"
   - "Overview lists a Critical defect verified on one target while it blocks the newest build of another"
 deferred_items: [everything section 1 defers]
-next_action: "Open a PR to verify hosted CI, then verify a real Swordster export in local mode."
+next_action: "Add a readiness line and a Linux preset to Swordster, then play two real builds through the checklist."
 ~~~

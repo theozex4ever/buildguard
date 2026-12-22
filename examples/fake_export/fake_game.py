@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SYNTHETIC stand-in for a game. This is not Swordster and proves nothing about it.
 
-Usage: fake_game.py [healthy|crash|segfault|hang|ready-then-crash|child|stubborn|log] [--delay S]
+Usage: fake_game.py [MODE] [--delay S], where MODE is one of the names in MODES below.
 """
 
 import argparse
@@ -12,7 +12,17 @@ import sys
 import time
 from pathlib import Path
 
-MODES = ("healthy", "crash", "segfault", "hang", "ready-then-crash", "child", "stubborn", "log")
+MODES = (
+    "healthy",
+    "crash",
+    "segfault",
+    "hang",
+    "ready-then-crash",
+    "child",
+    "stubborn",
+    "log",
+    "buffered",
+)
 READY = "SYNTHETIC GAME: title screen ready"
 
 
@@ -52,6 +62,9 @@ def main():
     if mode == "log":
         Path("Saved").mkdir(exist_ok=True)
         Path("Saved/game.log").write_text(READY + "\n")
+    elif mode == "buffered":
+        # Like a Godot release build: coloured, and held back unless a terminal is listening.
+        print(f"\x1b[1m{READY}\x1b[0m")
     elif mode != "hang":
         say(READY)
     if mode == "ready-then-crash":

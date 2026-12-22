@@ -14,6 +14,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import termios
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -171,15 +172,23 @@ def stop_group(process: subprocess.Popen) -> None:
 class _Watch:
     """Output and state of one running game."""
 
-    def __init__(self, process, plan: LaunchPlan, output: Capture, follower: LogFollower | None):
+    def __init__(
+        self,
+        process: subprocess.Popen,
+        terminal: int,
+        plan: LaunchPlan,
+        output: Capture,
+        follower: LogFollower | None,
+    ):
         self.process = process
+        self.terminal = terminal
         self.plan = plan
         self.output = output
         self.follower = follower
         self.captures = [output] + ([follower.capture] if follower else [])
         self.selector = selectors.DefaultSelector()
-        os.set_blocking(process.stdout.fileno(), False)
-        self.selector.register(process.stdout, selectors.EVENT_READ)
+        os.set_blocking(terminal, False)
+        self.selector.register(terminal, selectors.EVENT_READ)
 
     def read(self, wait: float) -> bool:
         """Read one chunk per source; return whether anything arrived."""
@@ -197,11 +206,13 @@ class _Watch:
 
     def _read_output(self) -> bool:
         try:
-            data = os.read(self.process.stdout.fileno(), READ_SIZE)
+            data = os.read(self.terminal, READ_SIZE)
         except BlockingIOError:
             return False
+        except OSError:  # EIO: every process holding the other end has gone
+            data = b""
         if not data:
-            self.selector.unregister(self.process.stdout)
+            self.selector.unregister(self.terminal)
             return False
         self.output.feed(data)
         return True
@@ -299,6 +310,18 @@ def launch(plan: LaunchPlan) -> Outcome:
         return blocked("copy-failed", str(exc))
 
 
+def _open_terminal() -> tuple[int, int]:
+    """A pseudo-terminal for the game's output, as (our end, the game's end).
+
+    Many engines, including Godot release builds, hold output back when it goes to a pipe,
+    so the readiness signal of a healthy game would arrive only after it was stopped."""
+    ours, theirs = os.openpty()
+    settings = termios.tcgetattr(theirs)
+    settings[1] &= ~termios.OPOST  # keep the bytes exactly as written
+    termios.tcsetattr(theirs, termios.TCSANOW, settings)
+    return ours, theirs
+
+
 def _run(plan: LaunchPlan, copy: Path) -> Outcome:
     output = Capture("stdout and stderr", plan.pattern)
     follower = None
@@ -306,22 +329,38 @@ def _run(plan: LaunchPlan, copy: Path) -> Outcome:
         follower = LogFollower(
             _log_path(copy, plan.log_file), Capture(f"game log {plan.log_file}", plan.pattern)
         )
+    ours, theirs = _open_terminal()
+    try:
+        return _run_attached(plan, copy, output, follower, ours, theirs)
+    finally:
+        os.close(ours)
+
+
+def _run_attached(
+    plan: LaunchPlan,
+    copy: Path,
+    output: Capture,
+    follower: LogFollower | None,
+    ours: int,
+    theirs: int,
+) -> Outcome:
     with _stop_requests() as stop_requests:
         try:
             process = subprocess.Popen(
                 [str(resolve_inside(copy, plan.executable)), *plan.args],
                 cwd=copy,
                 stdin=subprocess.DEVNULL,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
+                stdout=theirs,
+                stderr=theirs,
                 start_new_session=True,
             )
         except OSError as exc:
             return blocked(
                 "cannot-start", f"The system could not start {plan.executable}: {exc.strerror}."
             )
+        finally:
+            os.close(theirs)
         try:
-            return _Watch(process, plan, output, follower).run(stop_requests)
+            return _Watch(process, ours, plan, output, follower).run(stop_requests)
         finally:
             stop_group(process)
-            process.stdout.close()
