@@ -56,8 +56,33 @@ def _line(build: Build) -> tuple:
     return (build.project_id, build.platform, build.configuration)
 
 
-def _standings(session: Session, defect: Defect) -> dict[int, tuple]:
+def _duplicates(session: Session, defect: Defect) -> list[Defect]:
+    return list(
+        session.scalars(
+            select(Defect).where(Defect.duplicate_of_id == defect.id).order_by(Defect.id)
+        )
+    )
+
+
+def _problem_builds(session: Session, defect: Defect) -> list[Build]:
+    """Builds where the latest observation of this report is the problem itself."""
+    latest = dict(
+        session.execute(
+            select(Observation.build_id, Observation.outcome)
+            .where(Observation.defect_id == defect.id)
+            .order_by(Observation.id)
+        ).all()
+    )
+    return [session.get(Build, b) for b, o in latest.items() if o != rules.FIX_VERIFIED]
+
+
+_CURRENT = object()
+
+
+def _standings(session: Session, defect: Defect, disposition=_CURRENT) -> dict[int, tuple]:
     """Each build's assessment of one defect: (unresolved, severity)."""
+    if disposition is _CURRENT:
+        disposition = defect.disposition
     builds = session.scalars(select(Build).where(Build.project_id == defect.project_id)).all()
     by_id = {b.id: b for b in builds}
     seen: dict[tuple, list] = {}
@@ -71,7 +96,7 @@ def _standings(session: Session, defect: Defect) -> dict[int, tuple]:
     found = {}
     for build in builds:
         pairs = seen.get(_line(build))
-        s = pairs and rules.standing(defect.severity, defect.disposition, pairs, build.number)
+        s = pairs and rules.standing(defect.severity, disposition, pairs, build.number)
         if s:
             found[build.id] = (s.unresolved, defect.severity)
     return found
@@ -265,13 +290,17 @@ def set_status(key: str, data) -> None:
 
 
 def _last_seen(session: Session, defect: Defect, line: tuple) -> int | None:
-    """Highest build number in one line where the problem itself was observed."""
+    """Highest build number in one line where this problem was observed.
+
+    What its duplicates saw counts: they report the same problem."""
     rows = session.scalars(
         select(Build)
         .join(Observation, Observation.build_id == Build.id)
         .where(Observation.defect_id == defect.id, Observation.outcome != rules.FIX_VERIFIED)
     )
-    return max((b.number for b in rows if _line(b) == line), default=None)
+    found = [b.number for b in rows if _line(b) == line]
+    found += [_last_seen(session, d, line) for d in _duplicates(session, defect)]
+    return max((n for n in found if n is not None), default=None)
 
 
 def observe_defect(key: str, data) -> str:
@@ -345,7 +374,7 @@ def edit_defect(key: str, data) -> None:
         with _impact(session, defect):
             for name, value in values.items():
                 setattr(defect, name, value)
-            if "severity" in changed and (gap := _milder_original(session, defect)):
+            if "severity" in changed and (gap := _hidden_by_edit(session, defect)):
                 raise ValidationError({"severity": gap})
         if "severity" in changed:
             title = f"{key} severity changed from {previous} to {defect.severity}"
@@ -361,28 +390,33 @@ def edit_defect(key: str, data) -> None:
         )
 
 
-def _milder_original(session: Session, defect: Defect) -> str | None:
-    """Why this severity would leave a Critical duplicate relying on a milder original.
+def _hidden_by_edit(session: Session, defect: Defect) -> str | None:
+    """Why this severity would hide what a duplicate saw, on either side of the link.
 
-    The original blocks builds on behalf of its duplicates, so it can't rate lower."""
-    if defect.severity == rules.CRITICAL:
-        original = defect.duplicate_of_id and session.get(Defect, defect.duplicate_of_id)
-        if original and original.severity != rules.CRITICAL:
-            return (
-                f"This report is a duplicate of {original.key}, which is {original.severity}. "
-                f"Make {original.key} Critical first."
-            )
-        return None
-    critical = session.scalars(
-        select(Defect.key)
-        .where(Defect.duplicate_of_id == defect.id, Defect.severity == rules.CRITICAL)
-        .order_by(Defect.id)
-    ).all()
-    if critical:
+    An original speaks for its duplicates: it must rate Critical if one does, and stand
+    unresolved on every build where one saw the problem. A milder defect is not carried to
+    later builds, so a downgrade can break the second rule too. Dispositions are ignored,
+    because reopening the original restores it."""
+    original = defect.duplicate_of_id and session.get(Defect, defect.duplicate_of_id)
+    if original and defect.severity == rules.CRITICAL != original.severity:
         return (
-            f"Critical duplicates rely on this report: {', '.join(critical)}. "
-            "Reassess their severity or reopen them first."
+            f"This report is a duplicate of {original.key}, which is {original.severity}. "
+            f"Make {original.key} Critical first."
         )
+    standing = _standings(session, defect, disposition=None)
+    for duplicate in _duplicates(session, defect):
+        if duplicate.severity == rules.CRITICAL != defect.severity:
+            return (
+                f"{duplicate.key} is a Critical duplicate that relies on this report. "
+                "Reassess its severity or reopen it first."
+            )
+        for build in _problem_builds(session, duplicate):
+            if not standing.get(build.id, (False, ""))[0]:
+                return (
+                    f"Its duplicate {duplicate.key} was seen on Build {build.number}, and a "
+                    f"{defect.severity} defect isn’t carried there. Record that {defect.key} "
+                    f"reproduces on Build {build.number} first."
+                )
     return None
 
 

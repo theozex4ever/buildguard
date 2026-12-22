@@ -290,6 +290,84 @@ def test_a_duplicate_cannot_become_critical_before_its_original():
     assert h.readiness(b) == "Blocked"
 
 
+def test_a_fix_is_verified_only_after_the_last_build_a_duplicate_was_seen_on():
+    b1047, b1048 = h.passing(1047), h.passing(1048)
+    original, copy = h.report(b1047), h.report(b1048)
+    h.close_as(copy, "Duplicate", duplicate_of=original)
+    assert services.get_defect(original).last_seen.number == 1048
+
+    with pytest.raises(ValidationError) as caught:
+        h.observe(original, b1048)
+    assert "newer than 1048" in caught.value.errors["build_id"]
+    assert h.readiness(b1048) == "Blocked"
+
+    b1049 = h.passing(1049)
+    h.observe(original, b1049)
+    assert (h.readiness(b1048), h.readiness(b1049)) == ("Blocked", "Ready")
+
+
+def test_duplicates_of_a_duplicate_count_too():
+    b1047, b1048 = h.passing(1047), h.passing(1048)
+    root, middle, last = h.report(b1047), h.report(b1047), h.report(b1048)
+    h.close_as(last, "Duplicate", duplicate_of=middle)
+    h.close_as(middle, "Duplicate", duplicate_of=root)
+    with pytest.raises(ValidationError):
+        h.observe(root, b1048)
+    assert h.readiness(b1048) == "Blocked"
+
+
+def test_a_downgrade_cannot_drop_the_warning_a_duplicate_left_on_a_later_build():
+    b1047, b1048 = h.passing(1047), h.passing(1048)
+    original, copy = h.report(b1047), h.report(b1048, "Minor")
+    h.close_as(copy, "Duplicate", duplicate_of=original)
+
+    # A Minor defect is not carried, so nothing would be left on 1048.
+    with pytest.raises(ValidationError) as caught:
+        h.edit(original, severity="Minor")
+    assert "Build 1048" in caught.value.errors["severity"]
+
+    h.observe(original, b1048, "reproduced")
+    h.edit(original, severity="Minor")
+    assert [w.code for w in h.decision(b1048).warnings] == [original]
+
+
+@pytest.mark.parametrize("seed", range(6))
+def test_no_sequence_of_changes_hides_what_a_duplicate_saw(seed):
+    rng = random.Random(seed)
+    builds = [h.register(n) for n in (1, 2, 3, 4)]
+    keys = [h.report(rng.choice(builds), rng.choice(["Critical", "Minor"])) for _ in range(4)]
+    actions = [
+        lambda k, b: h.link(k, b, notes="Seen."),
+        lambda k, b: h.observe(k, b, rng.choice(["verified", "reproduced"])),
+        lambda k, b: h.edit(k, severity=rng.choice(["Critical", "Minor"])),
+        lambda k, b: h.close_as(k, "Duplicate", duplicate_of=rng.choice(keys)),
+        lambda k, b: h.close_as(k, "As Designed"),
+        lambda k, b: h.reopen(k),
+    ]
+    checked = 0
+    for _ in range(150):
+        try:
+            rng.choices(actions, weights=(3, 3, 3, 8, 1, 2))[0](
+                rng.choice(keys), rng.choice(builds)
+            )
+        except ServiceError:
+            continue
+        snap = services.workspace()
+        for copy in snap.defects.values():
+            root = copy
+            while root.duplicate_of_id is not None:
+                root = snap.defects_by_id[root.duplicate_of_id]
+            if root is copy or root.disposition:
+                continue
+            assert not (copy.severity == "Critical" != root.severity)
+            latest = {o.build_id: o.outcome for o in copy.observations}
+            for build_id in (b for b, outcome in latest.items() if outcome != "verified"):
+                found = snap.standing(root, snap.builds[build_id])
+                assert found and found.standing.unresolved, (seed, copy.key, root.key, build_id)
+                checked += 1
+    assert checked > 20
+
+
 def test_a_critical_verified_on_one_target_stays_listed_while_it_blocks_another():
     linux, windows = h.passing(1047), h.passing(1047, platform="Windows")
     key = h.report(linux)

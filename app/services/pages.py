@@ -423,6 +423,14 @@ class DefectPage:
         return getattr(self.defect, name)
 
 
+def _with_duplicates(snap: Snapshot, defect: DefectRecord) -> list[DefectRecord]:
+    """The report and everything closed as a duplicate of it, directly or through another."""
+    found = [defect]
+    for report in found:
+        found += [d for d in snap.defects.values() if d.duplicate_of_id == report.id]
+    return found
+
+
 def get_defect(key: str) -> DefectPage:
     with reading() as session:
         snap = snapshot.load(session)
@@ -430,9 +438,11 @@ def get_defect(key: str) -> DefectPage:
         if defect is None:
             raise NotFound("defect-not-found", f"Defect {key} does not exist.")
         origin = snap.builds[defect.origin_build_id]
+        duplicates = tuple(d for d in snap.defects.values() if d.duplicate_of_id == defect.id)
         seen = [
             snap.builds[o.build_id]
-            for o in defect.observations
+            for report in _with_duplicates(snap, defect)
+            for o in report.observations
             if o.outcome != rules.FIX_VERIFIED and snap.builds[o.build_id].line == origin.line
         ]
         last_seen = max(seen, key=lambda b: b.number)
@@ -454,7 +464,7 @@ def get_defect(key: str) -> DefectPage:
             else None,
             claimed=snap.builds.get(defect.claimed_build_id),
             duplicate_of=snap.defects_by_id.get(defect.duplicate_of_id),
-            duplicates=tuple(d for d in snap.defects.values() if d.duplicate_of_id == defect.id),
+            duplicates=duplicates,
             effects=effects,
             candidates=candidates,
             later=list(reversed(snap.later(last_seen))),
