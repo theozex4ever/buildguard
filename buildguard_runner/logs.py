@@ -62,7 +62,8 @@ class Capture:
             raw = bytes(self._head) + gap + bytes(self._tail)
         else:
             raw = bytes(self._head + self._tail)
-        return raw.decode("utf-8", "replace").replace("\r\n", "\n").replace("\x00", "�")
+        text = ANSI_RE.sub("", raw.decode("utf-8", "replace"))
+        return text.replace("\r\n", "\n").replace("\x00", "�")
 
     def last_lines(self, count: int = 5, width: int = 200) -> list[str]:
         lines = [line.strip() for line in printable(self.text()).splitlines()]

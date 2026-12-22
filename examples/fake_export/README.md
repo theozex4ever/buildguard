@@ -10,6 +10,7 @@ Its readiness line is `SYNTHETIC GAME: title screen ready`.
 | `child` | As above, with a child process | Pass, both processes stopped |
 | `stubborn` | As above, ignoring SIGTERM | Pass, both processes killed |
 | `log` | Writes the readiness line only to `Saved/game.log` | Pass with `--log-file Saved/game.log` |
+| `buffered` | Prints the readiness line without flushing it, as Godot release builds do | Pass |
 | `crash` | Exits with code 3 before it is ready | Fail |
 | `segfault` | Dies from SIGSEGV before it is ready | Fail |
 | `hang` | Runs without ever becoming ready | Fail after the timeout |

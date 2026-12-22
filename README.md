@@ -2,6 +2,8 @@
 
 # BuildGuard
 
+[![CI](https://github.com/theozex4ever/buildguard/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/theozex4ever/buildguard/actions/workflows/ci.yml)
+
 **Is this build ready, and how do we know?**
 
 BuildGuard is a QA workspace for game builds. Testers record smoke checks, report defects and verify fixes against specific builds. BuildGuard works out whether a build is ready for QA sign-off, and shows the evidence behind every answer.
@@ -79,10 +81,10 @@ make test-ui BROWSER=firefox      # the full browser suite, in chrome or firefox
 
 | Suite | Tests | Covers |
 |---|---:|---|
-| Unit, services, API, integration, runner | 657 | Rules, storage, races, HTTP contract, security, export launches |
-| Browser (Selenium) | 47 | Workflows, keyboard, drafts, conflicts, phone width, no JavaScript |
+| Unit, services, API, integration, runner | 670 | Rules, storage, races, HTTP contract, security, export launches |
+| Browser (Selenium) | 48 | Workflows, keyboard, drafts, conflicts, phone width, no JavaScript |
 
-Last local run, 21 December 2026: 704 passed with Chrome 159 in 2 min 38 s. The browser suite in Firefox 162 passed 45 and skipped 2, which cover Chrome-only features.
+Last local run, 22 December 2026: 718 passed with Chrome 159 in 3 min 1 s. The browser suite in Firefox 162 passed 46 and skipped 2, which cover Chrome-only features.
 
 The [test matrix](docs/test-matrix.md) links each risk to its test. A failing browser test saves a screenshot, page, console and server log ([sample](docs/samples)). Selenium downloads a driver on first use, and a browser if none is installed.
 
@@ -98,10 +100,10 @@ The [test matrix](docs/test-matrix.md) links each risk to its test. A failing br
 
 ## Limitations
 
-- **No real game export has been verified yet.** The runner is tested with a synthetic script. It launches on Linux only.
+- **Only startup has been checked on a real game.** One Linux Swordster build was launched [by hand](docs/runner.md#verified-with-a-real-game); the automated tests use a synthetic script. The runner launches on Linux only.
 - It is a local tool for one operator. There are no accounts, so records don't say who tested.
 - The checklist is fixed in code, and Swordster is the only project configured.
-- Hosted CI hasn't run yet. The results above are from one Linux machine.
+- Hosted CI runs on Linux with Chrome. Firefox runs locally or when the workflow is started by hand.
 - QA sign-off records an assessment. It doesn't authorize a release.
 
 ## About

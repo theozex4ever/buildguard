@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -71,6 +72,46 @@ def test_running_process_without_signal_times_out(launch_game, stub):
     attempt = only_attempt(stub)
     assert attempt["result"] == "Fail"
     assert "No readiness signal within 0.4 s" in attempt["notes"]
+
+
+def test_signal_from_a_game_that_buffers_its_output(launch_game, stub):
+    """Godot release builds do this. A pipe would hide the signal until the game exits."""
+    assert launch_game("buffered", options=("--timeout", "3")) == 0
+    assert only_attempt(stub)["result"] == "Pass"
+    log = log_text(only_attempt(stub))
+    assert READY in log
+    assert "\r" not in log and "\x1b" not in log, "terminal codes are left out of the log"
+
+
+def test_a_game_that_prints_while_quitting_can_finish_saving(tmp_path):
+    saved = tmp_path / "saved"
+    game = tmp_path / "chatty" / "game.py"
+    game.parent.mkdir()
+    game.write_text(
+        f"""#!{sys.executable}
+import os, signal, time
+def quit(*_):
+    os.write(1, b"x" * 300_000)  # more than a pipe or terminal holds
+    open({str(saved)!r}, "w").close()
+    os._exit(0)
+signal.signal(signal.SIGTERM, quit)
+print("ready", flush=True)
+while True:
+    time.sleep(1)
+"""
+    )
+    game.chmod(0o755)
+    outcome = launcher.launch(
+        launcher.LaunchPlan(
+            export=game.parent,
+            fingerprint=fingerprint(game.parent).sha256,
+            executable="game.py",
+            pattern=re.compile("ready"),
+            settle=0.1,
+        )
+    )
+    assert outcome.result == "Pass"
+    assert saved.exists(), "the game was killed before it could save"
 
 
 def test_signal_in_the_game_log(launch_game, stub, export):

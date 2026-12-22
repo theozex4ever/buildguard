@@ -2,7 +2,7 @@
 
 `buildguard-runner` launches a registered export, waits for its readiness signal and records the result as TC-001 with its log. It talks to BuildGuard only through the HTTP API and needs only the Python standard library.
 
-**No real Swordster export has been verified here yet.** The automated tests use [a synthetic script](../examples/fake_export/README.md). They prove how the runner behaves, not that any game starts.
+The automated tests use [a synthetic script](../examples/fake_export/README.md). They prove how the runner behaves, not that any game starts. [One real Swordster build](#verified-with-a-real-game) has also been launched by hand.
 
 ## Steps
 
@@ -38,9 +38,24 @@ Launch the game by hand and find a line it writes every time the title screen is
 
 - The pattern is a case-sensitive Python regular expression, searched one line at a time.
 - Standard output and standard error are always watched. Add `--log-file` if the game logs to a file. A relative path is inside the export, such as `Saved/Logs/Game.log`; an absolute path is used as given. Lines already in the file before launch are ignored.
-- Some games hold back output that is not going to a terminal. If the signal appears by hand but not through the runner, turn on unbuffered logging or use the log file.
+- The runner gives the game a pseudo-terminal, because many engines hold output back when it goes to a pipe. If the signal still appears by hand but not through the runner, turn on unbuffered logging or use the log file.
 - Pass game options as `--arg=-windowed`, once per argument. Arguments appear in the uploaded log, so never pass secrets.
 - Use `--requires-display` if the game needs a desktop session.
+
+## Verified with a real game
+
+On 22 December 2026, a Linux release export of [Swordster](https://github.com/theozex4ever/Swordster) (commit `faf8627`, Godot 4.7.2) was registered and launched in local mode, on a headless `gamescope` display.
+
+| Export | Recorded | Why |
+|---|---|---|
+| Complete | Pass | Signal after 1.2 s, still running 2 s later |
+| `Swordster.pck` removed | Fail | No signal within 30 s. The saved log holds the engine's error: "Is the .pck file missing?" |
+
+Swordster prints nothing when it is ready and has no Linux export preset. The exported copy added both: a preset, and one `print("Arena ready")` after the first drawn frame. The game's own repository was not changed.
+
+The first attempt recorded a Fail for the complete export. Godot release builds hold back `print` output that goes to a pipe, so the runner never saw the signal. That false Fail is why the runner now uses a pseudo-terminal, and `test_signal_from_a_game_that_buffers_its_output` guards it.
+
+This covers startup only. No gameplay check has been recorded against a real export.
 
 ## Results
 
