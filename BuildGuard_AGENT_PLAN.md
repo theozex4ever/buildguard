@@ -266,7 +266,7 @@ completed_checks:
   - "M8: README, demo recording, matrix and samples. A copy of the files in a new virtual environment ran make demo, make check (657 passed) and make smoke (6 passed)"
 commands_and_results:
   - "python -m ruff check . and ruff format --check . -> clean"
-  - "pytest over all six suites, Chrome 159 -> 717 passed in 174.13 s"
+  - "pytest over all six suites, Chrome 159 -> 718 passed in 180.84 s"
   - "pytest tests/ui --browser firefox, Firefox 162 -> 46 passed, 2 skipped (Chrome-only features)"
   - "Lighthouse accessibility on Overview, a build and a defect -> 100 each"
 evidence_paths: [docs/test-matrix.md, docs/samples/, docs/images/, tests/]

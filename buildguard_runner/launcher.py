@@ -150,9 +150,17 @@ def _signal_group(group: int, number: int) -> bool:
     return True
 
 
-def _group_gone(process: subprocess.Popen, seconds: float) -> bool:
+def _discard_output(terminal: int) -> None:
+    with contextlib.suppress(OSError):  # nothing to read, or nobody left to write
+        for _ in range(100):  # a game can write forever
+            if not os.read(terminal, READ_SIZE):
+                return
+
+
+def _group_gone(process: subprocess.Popen, terminal: int, seconds: float) -> bool:
     deadline = time.monotonic() + seconds
     while True:
+        _discard_output(terminal)  # a full terminal would block a game that is saving
         process.poll()  # reap the leader; as a zombie it would keep the group alive
         if not _signal_group(process.pid, 0):
             return True
@@ -161,12 +169,12 @@ def _group_gone(process: subprocess.Popen, seconds: float) -> bool:
         time.sleep(0.01)
 
 
-def stop_group(process: subprocess.Popen) -> None:
+def stop_group(process: subprocess.Popen, terminal: int) -> None:
     """Terminate everything in the game's process group, including after the leader exits."""
     _signal_group(process.pid, signal.SIGTERM)
-    if not _group_gone(process, STOP_GRACE):
+    if not _group_gone(process, terminal, STOP_GRACE):
         _signal_group(process.pid, signal.SIGKILL)
-        _group_gone(process, 5)
+        _group_gone(process, terminal, 5)
 
 
 class _Watch:
@@ -187,7 +195,6 @@ class _Watch:
         self.follower = follower
         self.captures = [output] + ([follower.capture] if follower else [])
         self.selector = selectors.DefaultSelector()
-        os.set_blocking(terminal, False)
         self.selector.register(terminal, selectors.EVENT_READ)
 
     def read(self, wait: float) -> bool:
@@ -316,6 +323,7 @@ def _open_terminal() -> tuple[int, int]:
     Many engines, including Godot release builds, hold output back when it goes to a pipe,
     so the readiness signal of a healthy game would arrive only after it was stopped."""
     ours, theirs = os.openpty()
+    os.set_blocking(ours, False)
     settings = termios.tcgetattr(theirs)
     settings[1] &= ~termios.OPOST  # keep the bytes exactly as written
     termios.tcsetattr(theirs, termios.TCSANOW, settings)
@@ -363,4 +371,4 @@ def _run_attached(
         try:
             return _Watch(process, ours, plan, output, follower).run(stop_requests)
         finally:
-            stop_group(process)
+            stop_group(process, ours)

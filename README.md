@@ -81,10 +81,10 @@ make test-ui BROWSER=firefox      # the full browser suite, in chrome or firefox
 
 | Suite | Tests | Covers |
 |---|---:|---|
-| Unit, services, API, integration, runner | 669 | Rules, storage, races, HTTP contract, security, export launches |
+| Unit, services, API, integration, runner | 670 | Rules, storage, races, HTTP contract, security, export launches |
 | Browser (Selenium) | 48 | Workflows, keyboard, drafts, conflicts, phone width, no JavaScript |
 
-Last local run, 22 December 2026: 717 passed with Chrome 159 in 2 min 54 s. The browser suite in Firefox 162 passed 46 and skipped 2, which cover Chrome-only features.
+Last local run, 22 December 2026: 718 passed with Chrome 159 in 3 min 1 s. The browser suite in Firefox 162 passed 46 and skipped 2, which cover Chrome-only features.
 
 The [test matrix](docs/test-matrix.md) links each risk to its test. A failing browser test saves a screenshot, page, console and server log ([sample](docs/samples)). Selenium downloads a driver on first use, and a browser if none is installed.
 
