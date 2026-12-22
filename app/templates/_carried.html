@@ -1,0 +1,7 @@
+{%- from "_macros.html" import defect_link -%}
+<div id="carried" role="status">
+{% if carried %}
+<p>These unresolved Critical defects apply to {{ form.platform }} {{ form.configuration }} and will block sign-off until verified here.</p>
+<ul class="plain">{% for s in carried %}<li>{{ defect_link(s.defect) }} {{ s.defect.title }}. <span class="muted">Last seen on Build {{ s.from_build.number }}.</span></li>{% endfor %}</ul>
+{% else %}<p>None for {{ form.platform }} {{ form.configuration }}.</p>{% endif %}
+</div>

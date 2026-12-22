@@ -1,0 +1,18 @@
+{% extends "partial.html" if partial else "base.html" %}
+{% from "_macros.html" import icon, submit, draft_note, form_error %}
+{% block title %}Edit {{ page.key }}{% endblock %}
+{% block content %}
+{% set f, errors = 'edit-' ~ page.key, error.errors if error and error.errors is defined else {} %}
+{% set back = url_for('main.defect_detail', key=page.key) %}
+<header class="page-head"><div><a class="back" href="{{ back }}">{{ icon('back') }}{{ page.key }}</a><h1 tabindex="-1">Edit report</h1></div></header>
+<div class="form-layout">
+  <form class="panel form" method="post" action="{{ url_for('main.edit_defect', key=page.key) }}" novalidate data-draft="{{ f }}">
+    {{ form_error(error, f) }}
+    <input type="hidden" name="revision" value="{{ page.revision }}">
+    {% include "_report_fields.html" %}
+    <div class="form-actions">{{ submit('Save changes', f, 'defect-save') }}<a class="button is-quiet" href="{{ back }}">Cancel</a>{{ draft_note(f) }}</div>
+  </form>
+  <aside class="side-notes" aria-label="Effect of editing"><h2>Effect on sign-off</h2>
+    <p>Changing the severity re-evaluates every build this defect applies to, and makes their sign-offs out of date.</p><p>Edits to the text or priority leave sign-offs alone.</p></aside>
+</div>
+{% endblock %}

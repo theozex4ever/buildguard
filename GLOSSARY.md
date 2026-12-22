@@ -38,6 +38,9 @@ A value identifying the contents of a **Build**’s exported game files.
 **Defect**:
 A reported problem tracked within a **Project** from its originating **Build** through subsequent observations and **Fix verification**.
 
+**Carried defect**:
+An unresolved **Defect** that applies to a later **Build** on the same platform and configuration until its **Fix verification** there. A carried Critical defect blocks **QA sign-off**.
+
 **Severity**:
 The impact of a **Defect** on the game or its players.
 

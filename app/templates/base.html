@@ -1,48 +1,87 @@
+{%- from "_macros.html" import icon -%}
+{%- set critical = snap.open_critical|length if snap else 0 -%}
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-sidebar="open">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}BuildGuard{% endblock %} · BuildGuard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}BuildGuard{% endblock %} | BuildGuard</title>
+  <meta name="description" content="Game build verification and QA sign-off.">
   <meta name="theme-color" content="#181A20">
-  <link rel="icon" href="{{ url_for('static', filename='img/mark.svg') }}" type="image/svg+xml">
-  <script>
-    try {
-      if (matchMedia('(prefers-color-scheme: light)').matches) document.documentElement.dataset.theme = 'light';
-    } catch (_) {}
-  </script>
-  {% for sheet in ['tokens', 'base', 'components', 'app'] %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/' ~ sheet ~ '.css') }}">
+  <meta name="htmx-config" content='{"allowEval":false,"includeIndicatorStyles":false,"historyCacheSize":0,"scrollIntoViewOnBoost":false,"defaultSettleDelay":0,"defaultSwapDelay":0,"timeout":20000,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}]}'>
+  <link rel="icon" href="{{ static_url('img/mark.svg') }}" type="image/svg+xml">
+  <link rel="preload" href="{{ url_for('static', filename='fonts/ibm-plex-sans-var.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <script src="{{ static_url('js/early.js') }}"></script>
+  {% for sheet in ['tokens', 'base', 'shell', 'components', 'views', 'app'] %}
+  <link rel="stylesheet" href="{{ static_url('css/' ~ sheet ~ '.css') }}">
+  {% endfor %}
+  <script src="{{ static_url('vendor/htmx.min.js') }}" defer></script>
+  <script src="{{ static_url('vendor/idiomorph-ext.min.js') }}" defer></script>
+  {% for script in ['core', 'palette', 'app'] %}
+  <script src="{{ static_url('js/' ~ script ~ '.js') }}" defer></script>
   {% endfor %}
 </head>
-<body>
+<body hx-boost="true" hx-ext="morph" hx-target="#main" hx-swap="morph:innerHTML" hx-sync="#main:queue all">
   {% include "_icons.html" %}
-  <a class="skip" href="#main">Skip to content</a>
-  <div class="page">
-    <header class="topbar">
-      <a class="brand" href="{{ url_for('main.index') }}">
-        <img src="{{ url_for('static', filename='img/mark.svg') }}" alt=""> BuildGuard
-      </a>
-      <span class="mode-label" data-testid="mode-label">
-        {%- if mode == 'demo' %}Demo · synthetic records{% else %}Local verification{% endif -%}
-      </span>
-      <nav aria-label="Main">
-        <a class="button is-quiet is-small" href="{{ url_for('main.index') }}">Builds</a>
-        <a class="button is-small" href="{{ url_for('main.new_build') }}" data-testid="register-link">
-          <svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Register build
-        </a>
-      </nav>
-    </header>
-    <main id="main" tabindex="-1">
-      {% with messages = get_flashed_messages() %}
-      {% for message in messages %}
-      <p class="notice" role="status" data-testid="notice">
-        <svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>{{ message }}
-      </p>
+  <a class="skip" href="#main" id="skip" hx-boost="false">Skip to content</a>
+
+  <header class="topbar" id="topbar">
+    <button type="button" class="icon-button" id="nav-open" data-action="nav-open" aria-label="Open navigation" aria-expanded="false" aria-controls="sidebar">{{ icon('menu') }}</button>
+    <a class="brand" href="{{ url_for('main.index') }}"><svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg><span translate="no">BuildGuard</span></a>
+    <button type="button" class="icon-button is-end" data-action="palette" aria-label="Search and jump">{{ icon('search') }}</button>
+  </header>
+
+  <nav class="sidebar" id="sidebar" aria-label="Main">
+    <div class="sidebar-head">
+      <a class="brand" href="{{ url_for('main.index') }}" aria-label="BuildGuard overview"><svg class="mark" aria-hidden="true"><use href="#i-mark"/></svg><span class="label" translate="no">BuildGuard</span></a>
+      <button type="button" class="icon-button nav-close" id="nav-close" data-action="nav-close" aria-label="Close navigation">{{ icon('cross') }}</button>
+    </div>
+    <div class="project">
+      <!-- Swordster project tile, drawn on an 11 by 11 pixel grid. -->
+      <svg class="project-tile" viewBox="0 0 11 11" shape-rendering="crispEdges" aria-hidden="true"><path class="px-blade" d="M8 1h2v2H9v1H8v1H7v1H6v1H5V6H4V5h1V4h1V3h1V2h1z"/><path class="px-hilt" d="M2 5h1v1h1v1h1v1h1v1H5V8H4V7H3V6H2zM2 7h2v2H2zM1 9h1v1H1z"/></svg>
+      <span class="project-name label">Swordster</span>
+    </div>
+    <button type="button" class="nav-search needs-js" data-action="palette" title="Search and jump">{{ icon('search') }}<span class="label">Jump to…</span><kbd class="label">Ctrl K</kbd></button>
+    <ul class="nav-list">
+      {% for id, endpoint, name, glyph in [
+        ('overview', 'main.index', 'Overview', 'overview'), ('builds', 'main.builds', 'Builds', 'build'),
+        ('defects', 'main.defects', 'Defects', 'defect'), ('compare', 'main.compare', 'Compare', 'compare'),
+        ('activity', 'main.activity', 'Activity', 'activity'), ('settings', 'main.settings', 'Settings', 'settings')] %}
+      <li><a href="{{ url_for(endpoint) }}" data-nav="{{ id }}" title="{{ name }}"{% if section == id %} aria-current="page"{% endif %}>{{ icon(glyph) }}<span class="label">{{ name }}</span>
+        {%- if id == 'defects' %}<span class="nav-count" id="nav-critical">{% if critical %}<span aria-hidden="true">{{ critical }}</span><span class="sr-only">, {{ critical }} unresolved Critical</span>{% endif %}</span>{% endif %}</a></li>
       {% endfor %}
-      {% endwith %}
+    </ul>
+    <div class="sidebar-foot">
+      <p class="tag label" data-testid="mode-label">{{ 'Demo, synthetic data' if mode == 'demo' else 'Local verification' }}</p>
+      {% if mode == 'demo' %}
+      <a class="nav-button" href="{{ url_for('main.demo_guide') }}" data-nav="demo" title="Walkthrough"{% if section == 'demo' %} aria-current="page"{% endif %}>{{ icon('tour') }}<span class="label">Walkthrough</span></a>
+      {% endif %}
+      <a class="nav-button" href="/api/docs" hx-boost="false" title="API reference">{{ icon('code') }}<span class="label">API reference</span></a>
+      <button type="button" class="nav-button is-desktop needs-js" data-action="shortcuts" title="Keyboard shortcuts">{{ icon('keyboard') }}<span class="label">Shortcuts</span></button>
+      <button type="button" class="nav-button is-desktop needs-js" id="sidebar-toggle" data-action="sidebar-toggle" aria-expanded="true" aria-controls="sidebar" aria-label="Collapse sidebar">{{ icon('sidebar') }}<span class="label">Collapse</span></button>
+    </div>
+  </nav>
+  <div class="scrim" data-action="nav-close"></div>
+
+  <div class="page" id="page">
+    <div id="banner" role="status"></div>
+    <main id="main" tabindex="-1" hx-history-elt>
+      <div id="view" data-section="{{ section }}" data-version="{{ snap.version if snap else 0 }}" data-critical="{{ critical }}"{{ self.live() }}>
       {% block content %}{% endblock %}
+      </div>
     </main>
   </div>
+  {% if false %}{% block live %}{% endblock %}{% endif %}
+
+  <dialog id="shortcuts" aria-labelledby="shortcuts-heading">
+    <header><h2 id="shortcuts-heading">Keyboard shortcuts</h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="Close shortcuts">{{ icon('cross') }}</button></header>
+    <div id="shortcuts-body" class="keys-list">{% include "_shortcuts.html" %}</div>
+  </dialog>
+  <dialog id="palette" aria-label="Search and jump">
+    <div class="palette-search">{{ icon('search') }}<input type="text" id="palette-input" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-label="Search builds, defects and actions" placeholder="Build number, defect or action" autocomplete="off" spellcheck="false"></div>
+    <div id="palette-list" role="listbox" aria-label="Results"></div>
+    <p class="palette-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></p>
+  </dialog>
+  <p class="sr-only" id="live" role="status" aria-live="polite"></p>
 </body>
 </html>

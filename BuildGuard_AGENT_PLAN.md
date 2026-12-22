@@ -1,6 +1,6 @@
 # BuildGuard | Game build verification and Selenium automation
 
-**Plan v2.0 · Theo Garcia · Scope frozen · M1 decision verified locally**
+**Plan v2.0 · Theo Garcia · Scope frozen, extended by [ADR 0007](docs/adr/0007-snapshot-and-scope.md) · M2 to M6 and M8 verified locally · M7 verified with a synthetic export only**
 
 BuildGuard is a local game QA tool for a single operator. A reviewer can reproduce the two-build workflow with synthetic Swordster data. A tester with trusted exports can verify startup automatically and record gameplay observations manually. QA sign-off records an assessment of one build. It cannot authorize deployment or establish the operator's identity.
 
@@ -253,33 +253,31 @@ Run the local CLI separately from Flask. Launch with a timeout and require a det
 Update at each stopping point with observed outcomes only. Inspect changes and rerun the last relevant check before resuming.
 
 ~~~yaml
-milestone: M1
-status: complete (hosted CI unverified)
+milestone: M2 to M8
+status: complete locally, except real export verification (M7) and hosted CI (M6)
+scope: "The owner asked for the remaining milestones and a better interface in one pass. Additions are listed in ADR 0007"
 completed_checks:
-  - "Release-rule test written first and failing (ModuleNotFoundError: app.rules) before app/rules.py existed; RULE-01 to RULE-10 now pass"
-  - "M1 same-build retest passes against a live loopback server: Pending, Blocked with reason and disabled sign-off, direct approval 409 with no record, failure and note persisted after reload, Ready, one sign-off, attempts Fail then Pass"
-  - "Scenario run twice in separate pytest processes with fresh database, server and client: both passed"
-  - "Direct rejection: pending, blocked and stale-revision approvals return 409 and create no approval"
-  - "Repeat approval of one revision returns the same record; a later attempt (even a repeat Pass) supersedes the sign-off and keeps it in history"
-  - "Two simultaneous attempts against one revision: one 303, one 409, one stored attempt"
-  - "Registration keeps valid input on 422, rejects malformed commits and unsupported values, returns 409 on duplicates and accepts the same number on another platform"
-  - "init-db repeatable and preserves records; seed-demo idempotent, refuses local databases; demo database refused in local mode"
-  - "Review fixes (GPT-6.2 Sol): mode stamp checked inside every transaction, so a running demo instance gets 503 after its file is initialized as local; non-ASCII and out-of-range build numbers return 422 with input retained; rejection tests count stored approval rows. New tests failed against the previous app code"
-  - "Clean copy of tracked files: venv, pip install -e '.[test]', init-db, seed-demo and flask run served /health and the seeded build; make demo verified"
-changed_files: [.gitignore, pyproject.toml, alembic.ini, Makefile, app/, migrations/, tests/, .github/workflows/ci.yml, README.md, BuildGuard_AGENT_PLAN.md]
+  - "M2: full checklist, overview, filters, corrections, revocation, warnings and approval invalidation, with pages rendered in all four demo scenarios"
+  - "M3: page objects without assertions or sleeps, a new browser profile and database per test, staged failure captured in Chrome and Firefox, then removed"
+  - "M4: flagship journey, dispositions, evidence validation, carry-forward and historical accuracy"
+  - "M5: API responses checked against the OpenAPI document; API-06 race gives one success and one conflict"
+  - "M6: smoke and regression commands run locally in Chrome and Firefox"
+  - "M7: fingerprint, demo isolation, launch success and controlled failures with a synthetic export"
+  - "M8: README, demo recording, matrix and samples. A copy of the files in a new virtual environment ran make demo, make check (657 passed) and make smoke (6 passed)"
 commands_and_results:
-  - "python -m ruff check . -> All checks passed"
-  - "python -m pytest tests/unit -> 17 passed"
-  - "python -m pytest tests/integration -> 27 passed"
-  - "python -m pytest tests/integration/test_m1_retest.py (run twice) -> 1 passed, 1 passed"
-evidence_paths: [tests/unit/test_release_rules.py, tests/integration/test_m1_retest.py, tests/integration/test_decision_server.py]
+  - "python -m ruff check . and ruff format --check . -> clean"
+  - "pytest over all six suites, Chrome 159 -> 704 passed in 157.68 s"
+  - "pytest tests/ui --browser firefox, Firefox 162 -> 45 passed, 2 skipped (Chrome-only features)"
+  - "Lighthouse accessibility on Overview, a build and a defect -> 100 each"
+evidence_paths: [docs/test-matrix.md, docs/samples/, docs/images/, tests/]
 blocked_checks:
-  - "Hosted PR workflow not run: changes not pushed. Recovery: open a PR and confirm the CI job passes"
+  - "Real Swordster exports: none available, so real startup and manual gameplay verification are unverified. Recovery: follow docs/runner.md with a trusted export"
+  - "Hosted CI not run: changes not pushed. Recovery: open a PR and confirm lint, tests and smoke pass, then add the badge"
+  - "--headed not run"
 decisions:
-  - "M1 scenario uses Requests against a real server as the fresh client; Selenium page objects arrive in M3 with Chrome (not installed on this machine)"
-  - "Demo and local data use separate SQLite files stamped with their mode at init-db"
-  - "Swordster uses the one-item TC-005 template in M1; the reference checklist replaces it in M2"
-  - "Flash messages use a per-installation secret in instance/secret_key"
-deferred_items: [M0 template integration, full checklist, overview and filters, corrections, revocation, defects, JSON API, Selenium, real exports]
-next_action: "On M2 authorization, rerun ruff and pytest, then integrate the M0 templates and switch Swordster to the reference checklist with a test for retest while another required item is pending."
+  - "Reads share one cached snapshot keyed by the newest event (ADR 0007)"
+  - "A duplicate must be covered by its original on every affected build (ADR 0007)"
+  - "Overview lists a Critical defect verified on one target while it blocks the newest build of another"
+deferred_items: [everything section 1 defers]
+next_action: "Open a PR to verify hosted CI, then verify a real Swordster export in local mode."
 ~~~

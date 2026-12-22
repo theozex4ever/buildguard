@@ -1,0 +1,22 @@
+{% extends "partial.html" if partial else "base.html" %}
+{% from "_macros.html" import icon, register_button, empty, filter_form, filter_select, event %}
+{% block title %}Activity{% endblock %}
+{% block live %} data-live{% endblock %}
+{% block content %}
+<header class="page-head"><h1 tabindex="-1">Activity</h1></header>
+{% set filtered = build or kind %}
+{% if not data.total and not filtered %}
+{% call empty('No activity yet', 'Registrations, results, defects and sign-offs will appear here.') %}{{ register_button(False) }}{% endcall %}
+{% else %}
+{% call filter_form(url_for('main.activity'), 'Filter activity') %}
+  <div class="filter"><label for="filter-build">Build</label><span class="select"><select class="control" id="filter-build" name="build"><option value="">All</option>{% for b in snap.newest_builds %}<option value="{{ b.id }}"{{ ' selected' if build and b.id == build.id }}>{{ b.number }} {{ b.target }}</option>{% endfor %}</select>{{ icon('chevron') }}</span></div>
+  {{ filter_select('type', 'Event', kind, [('build', 'Registrations'), ('result', 'Results'), ('defect', 'Defects'), ('signoff', 'Sign-offs')]) }}
+  {% if filtered %}<a class="button is-quiet" id="clear-filters" href="{{ url_for('main.activity') }}">Clear filters</a>{% endif %}
+  <p class="filter-count" data-testid="filter-count"{% if filtered %} data-announce{% endif %}>{{ data.total|plural('event') }}, newest first</p>
+{% endcall %}
+{% if not data.events %}{% call empty('No events match', 'This build has no events of that type.') %}<a class="button" href="{{ url_for('main.activity') }}">Clear filters</a>{% endcall %}
+{% else %}
+<div class="days">{% for day, events in data.events|groupby_day %}<section id="day-{{ day }}"><h2 class="day">{{ events[0].at|day_heading }}</h2><ol class="timeline">{% for e in events %}{{ event(e, time_only=True) }}{% endfor %}</ol></section>{% endfor %}</div>
+{% if data.total > data.events|length %}<a class="button" id="more-events" href="{{ url_for('main.activity', build=build.id if build, type=kind or none, limit=limit + 100) }}" hx-replace-url="true" hx-push-url="false">Show more, {{ data.total - data.events|length }} earlier</a>{% endif %}
+{% endif %}{% endif %}
+{% endblock %}

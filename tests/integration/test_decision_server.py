@@ -2,6 +2,7 @@
 
 import threading
 
+import pytest
 import requests
 
 from tests.conftest import Page
@@ -55,6 +56,7 @@ def test_stale_approval_is_rejected_and_records_nothing(app, server, browser):
     assert not open_build(browser, server, build_id).has("approval")
 
 
+@pytest.mark.usefixtures("one_check")
 def test_repeat_approval_returns_the_same_record(app, server, browser):
     build_id, page = new_build(browser, server)
     _, page = record(browser, server, build_id, revision(page), "Pass")
@@ -69,6 +71,7 @@ def test_repeat_approval_returns_the_same_record(app, server, browser):
     assert approval_count(app, build_id) == 1
 
 
+@pytest.mark.usefixtures("one_check")
 def test_new_attempt_invalidates_sign_off_but_keeps_it(server, browser):
     build_id, page = new_build(browser, server)
     _, page = record(browser, server, build_id, revision(page), "Pass")
@@ -82,7 +85,7 @@ def test_new_attempt_invalidates_sign_off_but_keeps_it(server, browser):
         "Repeat pass",
     )
     assert not page.has("approval")
-    assert "Revision 1" in page.html and "superseded by later evidence" in page.html
+    assert "revision 1. Superseded" in page.text("past-signoffs")
 
 
 def test_stale_attempt_conflicts_and_keeps_the_typed_note(server, browser):
@@ -92,7 +95,7 @@ def test_stale_attempt_conflicts_and_keeps_the_typed_note(server, browser):
     response, page = record(browser, server, build_id, stale, "Fail", "Typed in the stale tab")
     assert response.status_code == 409
     assert page.one("error-alert")["attrs"]["data-error-code"] == "stale-revision"
-    assert page.text("notes-TC-005") == "Typed in the stale tab"
+    assert "Typed in the stale tab" in page.text("attempt-form-TC-005")
     assert len(page.all("attempt-result")) == 1
 
 

@@ -15,7 +15,7 @@ def field_value(page, name):
 def test_valid_registration_links_to_the_build_with_a_fresh_checklist(server, browser):
     response, page = register(browser, server, commit_hash="A1B2C3D", branch="  develop  ")
     build_id = build_id_from(response.url)
-    assert "Registered Swordster build 1047" in page.text("notice")
+    assert "Build 1047 registered" in page.text("notice")
     assert page.has("item-TC-005") and len(page.found) and page.text("result-TC-005") == "Pending"
     assert "a1b2c3d" in page.html  # commit normalized to lowercase
     listing = browser.get(f"{server}/").text
@@ -49,8 +49,8 @@ def test_duplicate_build_is_a_conflict_and_creates_nothing(server, browser):
     register(browser, server)
     response, page = register(browser, server)
     assert response.status_code == 409
-    assert "already registered" in page.text("form-alert")
-    listing = browser.get(f"{server}/").text
+    assert "already" in page.text("error-alert")
+    listing = browser.get(f"{server}/builds").text
     assert listing.count('data-testid="build-row-') == 1
 
 

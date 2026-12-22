@@ -1,0 +1,21 @@
+{% extends "partial.html" if partial else "base.html" %}
+{% from "_macros.html" import icon, readiness, result, defect_link, build_url %}
+{% block title %}Report for Build {{ page.number }}, {{ page.target }}{% endblock %}
+{% block content %}
+{% set b, decision, approval = page.build, page.decision, page.current_approval %}
+<header class="page-head"><div><a class="back" href="{{ build_url(b) }}">{{ icon('back') }}Build {{ b.number }}</a><h1 tabindex="-1">{{ b.project }} build {{ b.number }}, verification report</h1></div>
+  <div class="head-actions no-print"><button type="button" class="button needs-js" data-action="copy" data-copy="#report-markdown">{{ icon('copy') }}<span>Copy as Markdown</span></button><a class="button" href="{{ url_for('main.build_report_markdown', build_id=b.id) }}" hx-boost="false" download>{{ icon('file') }}Download</a><button type="button" class="button needs-js" data-action="print">Print</button></div></header>
+<article class="panel sheet">
+  <div class="sheet-verdict">{{ readiness(decision.readiness) }}<p>{{ decision.counts.passed }} of {{ decision.counts.required }} required checks passed.</p>
+    {% if approval %}<p class="state is-approved">{{ icon('check') }}<span>Signed off {{ approval.approved_at|utc }}, revision {{ approval.revision }}</span></p>{% else %}<p class="muted">No QA sign-off for this revision.</p>{% endif %}</div>
+  <dl class="facts"><div><dt>Target</dt><dd>{{ b.target }}</dd></div><div><dt>Branch</dt><dd class="id">{{ b.branch }}{% if b.commit_hash %} at {{ b.commit_hash }}{% endif %}</dd></div><div><dt>Registered</dt><dd>{{ b.created_at|utc }}</dd></div><div><dt>Revision</dt><dd>{{ b.revision }}</dd></div>{% if b.artifact_fingerprint %}<div><dt>SHA-256</dt><dd class="id">{{ b.artifact_fingerprint }}</dd></div>{% endif %}</dl>
+  {% if decision.blockers %}<h2>Blocking sign-off</h2><ul class="bullets">{% for r in decision.blockers %}<li>{{ r.message }}</li>{% endfor %}</ul>{% endif %}
+  {% if approval and approval.acknowledged_warnings %}<h2>Warnings acknowledged at sign-off</h2><ul class="bullets">{% for w in approval.acknowledged_warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+  <h2>Checks</h2>
+  <div class="trail-scroll"><table class="sheet-table"><thead><tr><th scope="col">Check</th><th scope="col">Result</th><th scope="col">Attempts</th><th scope="col">Latest note</th></tr></thead><tbody>
+    {% for i in page.items %}<tr><th scope="row"><span class="id">{{ i.code }}</span> {{ i.title }}{% if not i.required %} <span class="muted">(optional)</span>{% endif %}</th><td>{{ result(i.result) }}</td><td class="num">{{ i.attempts|length }}</td><td>{{ i.current.notes if i.current else '' }}</td></tr>{% endfor %}</tbody></table></div>
+  {% if page.standings %}<h2>Defects on this build</h2><ul class="bullets">{% for s in page.standings %}<li>{{ defect_link(s.defect) }} {{ s.defect.title }} <span class="muted">{{ s.defect.severity }}, {{ 'unresolved' if s.standing.unresolved else s.defect.disposition if s.standing.dispositioned else 'verified on this build' }}</span></li>{% endfor %}</ul>{% endif %}
+  <p class="hint">QA sign-off records an assessment of this build. It doesn’t authorize a release.{% if mode == 'demo' %} All records in demo mode are synthetic.{% endif %}</p>
+</article>
+<textarea id="report-markdown" class="sr-only" readonly tabindex="-1" aria-hidden="true">{{ markdown }}</textarea>
+{% endblock %}

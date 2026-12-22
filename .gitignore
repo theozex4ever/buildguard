@@ -9,8 +9,11 @@ __pycache__/
 # Generated data: databases, reports, evidence and private exports stay out of Git
 instance/
 *.sqlite
+*.sqlite-wal
+*.sqlite-shm
 *.sqlite3
 *.db
 reports/
 evidence/
 exports/
+test-artifacts/

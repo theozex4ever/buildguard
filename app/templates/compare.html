@@ -1,0 +1,36 @@
+{% extends "partial.html" if partial else "base.html" %}
+{% from "_macros.html" import icon, readiness, result, defect_link, build_url, register_button, empty, filter_form %}
+{% block title %}{% if base %}Compare {{ base.number }} and {{ target.number }}{% else %}Compare{% endif %}{% endblock %}
+{% block live %} data-live{% endblock %}
+{% macro side(item, build) %}<div class="side"><div class="side-head">{{ result(item.result) }}<a class="link small" href="{{ build_url(build, item.code) }}">{{ 'Evidence' if item.current else 'Open check' }}<span class="sr-only"> for {{ item.code }} on Build {{ build.number }}</span></a></div>{% if item.current and item.current.notes %}<p>{{ item.current.notes }}</p>{% endif %}</div>{% endmacro %}
+{% macro standing(s) %}{% if not s %}<span class="muted">Not applicable</span>{% elif s.unresolved %}<span class="state is-blocked">{{ icon('cross') }}<span>Unresolved</span></span>{% else %}<span class="state is-ready">{{ icon('check') }}<span>{{ 'Dispositioned' if s.dispositioned else 'Verified' }}</span></span>{% endif %}{% endmacro %}
+{% block content %}
+<header class="page-head"><h1 tabindex="-1">Compare builds</h1></header>
+{% if not target %}
+{% call empty('Nothing to compare yet', 'Comparison needs two builds with the same platform and configuration.') %}{{ register_button(False) }}{% endcall %}
+{% else %}
+{% call filter_form(url_for('main.compare'), 'Builds to compare') %}
+  <div class="filter is-wide"><label for="filter-target">Build</label><span class="select"><select class="control" id="filter-target" name="target">{% for b in snap.newest_builds %}<option value="{{ b.id }}"{{ ' selected' if b.id == target.id }}>{{ b.number }}, {{ b.target }}</option>{% endfor %}</select>{{ icon('chevron') }}</span></div>
+  <div class="filter is-wide"><label for="filter-base">Compared with</label><span class="select"><select class="control" id="filter-base" name="base"{{ ' disabled' if not bases }}>{% for b in bases %}<option value="{{ b.id }}"{{ ' selected' if b.id == base.id }}>{{ b.number }}, {{ b.target }}</option>{% else %}<option value="">No earlier build</option>{% endfor %}</select>{{ icon('chevron') }}</span></div>
+  <label class="check-label filter-toggle"><input type="checkbox" id="filter-show" name="show" value="all"{{ ' checked' if show_all }}><span>Show unchanged</span></label>
+{% endcall %}
+{% if not base %}
+{% call empty('No earlier build to compare', 'Build ' ~ target.number ~ ' is the first ' ~ target.target ~ ' build. Only builds with the same platform and configuration are compared.') %}{% endcall %}
+{% else %}
+<div class="panel is-flush compare" data-testid="comparison">
+  <div class="compare-head"><span class="sr-only">Check</span><span></span>{% for b, dec in [(base, comparison.base_decision), (target, comparison.target_decision)] %}<div><a class="link compare-build" href="{{ build_url(b) }}">Build {{ b.number }}</a>{{ readiness(dec.readiness) }}</div>{% endfor %}</div>
+  {% set shown = namespace(count=0) %}
+  {% for g in comparison.groups if g.rows and (show_all or g.id != 'unchanged') %}{% set shown.count = shown.count + 1 %}
+  <section id="group-{{ g.id }}" aria-labelledby="group-{{ g.id }}-title" data-testid="group-{{ g.id }}"><h2 class="group-title" id="group-{{ g.id }}-title">{{ g.title }} <span class="count">{{ g.rows|length }}</span></h2>
+    {% if g.id == 'fixed' %}<p class="group-note">The check went from Fail to Pass. Defect verification is recorded separately, below.</p>{% endif %}
+    <ul class="compare-rows">{% for r in g.rows %}<li id="cmp-{{ r.code }}"><div class="compare-check"><span class="id">{{ r.code }}</span><span>{{ r.title }}</span></div>{{ side(r.before, base) }}{{ side(r.after, target) }}</li>{% endfor %}</ul></section>
+  {% endfor %}
+  {% if not shown.count %}<p class="none">No check changed between these builds.</p>{% endif %}
+  {% set hidden_count = comparison.group('unchanged').rows|length %}
+  {% if not show_all and hidden_count %}<p class="group-note is-foot">{{ hidden_count|plural('unchanged pass', 'unchanged passes') }} hidden. Turn on Show unchanged to see them.</p>{% endif %}
+  {% set changes = comparison.defects if show_all else comparison.defects|selectattr('changed')|list %}
+  <section aria-labelledby="group-defects"><h2 class="group-title" id="group-defects">Defect changes <span class="count">{{ changes|length }}</span></h2>
+    {% if changes %}<ul class="compare-rows">{% for x in changes %}<li id="cmp-{{ x.defect.key }}"><div class="compare-check">{{ defect_link(x.defect) }}<span>{{ x.defect.title }}</span></div><div class="side">{{ standing(x.before) }}</div><div class="side">{{ standing(x.after) }}</div></li>{% endfor %}</ul>{% else %}<p class="none">No defect changed between these builds.</p>{% endif %}</section>
+</div>
+{% endif %}{% endif %}
+{% endblock %}

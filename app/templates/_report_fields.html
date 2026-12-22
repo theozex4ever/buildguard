@@ -1,0 +1,9 @@
+{%- from "_macros.html" import input, textarea, choice with context -%}
+{{ input(f, 'title', 'Title', values.title, errors) }}
+{{ choice(f, 'severity', 'Severity, the impact on players', values.severity, rules.SEVERITIES|zip_self, errors) }}
+{{ choice(f, 'priority', 'Priority, how soon to fix it', values.priority, rules.PRIORITIES|zip_self, errors) }}
+{{ textarea(f, 'steps', 'Steps', values.steps, errors) }}
+<div class="field-row">
+  {{ textarea(f, 'expected', 'Expected', values.expected, errors) }}
+  {{ textarea(f, 'actual', 'Actual', values.actual, errors) }}
+</div>

@@ -1,0 +1,17 @@
+{% extends "partial.html" if partial else "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<header class="page-head"><h1 tabindex="-1">Settings</h1></header>
+<noscript><p class="notice">Settings need JavaScript. The rest of BuildGuard works without it.</p></noscript>
+{% macro toggle(name, title, text) %}
+<section class="setting"><div><h2 id="{{ name }}-title">{{ title }}</h2><p>{{ text }}</p></div>
+  <label class="switch"><input type="checkbox" role="switch" id="pref-{{ name }}" data-pref="{{ name }}" aria-labelledby="{{ name }}-title"><span class="switch-track" aria-hidden="true"></span></label></section>
+{% endmacro %}
+<div class="settings">
+  <section class="setting"><div><h2 id="theme-title">Theme</h2><p>System follows your device.</p></div>
+    <fieldset class="choice" aria-labelledby="theme-title"><div class="segments">{% for t in ('dark', 'light', 'system') %}<label class="segment"><input type="radio" name="theme" id="theme-{{ t }}" value="{{ t }}" data-pref="theme"><span>{{ t|capitalize }}</span></label>{% endfor %}</div></fieldset></section>
+  {{ toggle('advance', 'Move on after a Pass', 'Passing a check with P focuses the next pending one, so a clean run takes one key per check.') }}
+  {{ toggle('shortcuts', 'Single-key shortcuts', 'They pause while you type. Turn them off if they clash with a screen reader or speech input.') }}
+  <section class="setting is-tall"><h2>Shortcut reference</h2><div class="keys-list">{% include "_shortcuts.html" %}</div></section>
+</div>
+{% endblock %}

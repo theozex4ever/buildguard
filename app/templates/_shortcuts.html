@@ -1,0 +1,13 @@
+{%- set groups = [
+  ('Anywhere', [
+    (['Ctrl', 'K'], 'Jump to any build, defect or action'), (['G', 'then O B D C A S'], 'Overview, Builds, Defects, Compare, Activity, Settings'),
+    (['N'], 'Register a build'), (['/'], 'Search the list'), (['?'], 'Show these shortcuts')]),
+  ('On a checklist', [
+    (['J', 'K'], 'Next or previous check'), (['U'], 'Next pending check'), (['P'], 'Pass and move to the next pending check'),
+    (['F'], 'Fail, then describe it'), (['B'], 'Blocked, then say why'), (['H'], 'Open or close details and history'), (['A'], 'Go to sign-off')]),
+  ('In a form', [(['Ctrl', 'Enter'], 'Save'), (['Esc'], 'Close and keep the draft')])] -%}
+{% for title, rows in groups %}
+<section class="keys-group"><h3>{{ title }}</h3><dl>
+  {%- for keys, text in rows %}<div><dt>{% for k in keys %}{% if k.startswith('then') %}<span class="muted">{{ k }}</span>{% else %}<kbd>{{ k }}</kbd>{% endif %}{% endfor %}</dt><dd>{{ text }}</dd></div>{% endfor %}
+</dl></section>
+{% endfor %}

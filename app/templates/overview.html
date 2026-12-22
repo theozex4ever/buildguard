@@ -1,0 +1,57 @@
+{% extends "partial.html" if partial else "base.html" %}
+{% from "_macros.html" import icon, readiness, result_style, signoff, register_button, empty, notices, event, trail, action_url, build_url %}
+{% block title %}Overview{% endblock %}
+{% block live %} data-live{% endblock %}
+{% block content %}
+<header class="page-head"><h1 tabindex="-1">Overview</h1>{{ register_button() }}</header>
+{{ notices() }}
+{% if not data.latest %}
+{% call empty('No builds yet', 'Register the first Swordster build to get its checklist. Every check starts as Pending.') %}{{ register_button(False) }}{% endcall %}
+{% else %}
+{% set latest, decision = data.latest.build, data.latest.decision %}
+{% if mode == 'demo' %}
+<aside class="tour-card" data-dismissible="tour" aria-label="Walkthrough">
+  {{ icon('tour') }}<p><strong>New here?</strong> Follow one failure from report to verified fix and sign-off. It takes about a minute.</p>
+  <a class="button is-small" href="{{ url_for('main.demo_guide') }}">Start the walkthrough</a>
+  <button type="button" class="icon-button needs-js" data-action="dismiss" data-key="tour" aria-label="Hide this">{{ icon('cross') }}</button>
+</aside>
+{% endif %}
+<section class="panel latest" aria-labelledby="latest-title">
+  <div class="latest-summary">
+    <p class="latest-kind">Latest build</p>
+    <h2 id="latest-title"><a class="link is-quiet" href="{{ build_url(latest) }}">{{ latest.number }}</a></h2>
+    <div class="latest-state">{{ readiness(decision.readiness) }}{% if latest.signed_off %}{{ signoff(latest) }}{% endif %}</div>
+    <p class="latest-count">{{ decision.counts.passed }} of {{ decision.counts.required }} required checks passed{% if decision.counts.pending %}, {{ decision.counts.pending }} pending{% endif %}.</p>
+    <dl class="facts"><div><dt>Target</dt><dd>{{ latest.target }}</dd></div><div><dt>Branch</dt><dd class="id">{{ latest.branch }}</dd></div></dl>
+    <a class="button is-primary" id="next-action" href="{{ action_url(data.action, latest) }}">{{ data.action.label }}{{ icon('next') }}</a>
+    <p class="hint">{{ data.action.why }}</p>
+  </div>
+  <div class="latest-trail">
+    <h3>{{ latest.target }} results by check</h3>
+    {{ trail(data.trail) }}
+    <p class="legend">{% for s in ('Pass', 'Fail', 'Blocked', 'Pending') %}<span><span class="cell is-{{ s|lower }}">{{ icon(result_style[s][1]) }}</span>{{ s }}</span>{% endfor %}</p>
+  </div>
+</section>
+<div class="overview-grid">
+  <section class="panel queue" aria-labelledby="queue-title">
+    <h2 id="queue-title" class="panel-title">Needs attention</h2>
+    <h3 class="queue-head">Critical defects <span class="count">{{ data.critical|length }}</span></h3>
+    {% if data.critical %}<ul class="rows">{% for d in data.critical[:6] %}{% set origin = snap.builds[d.origin_build_id] %}
+      <li><a class="row" href="{{ url_for('main.defect_detail', key=d.key) }}"><span class="id">{{ d.key }}</span><span class="row-main">{{ d.title }}<span class="row-sub">Found on Build {{ origin.number }}, {{ origin.target }}</span></span><span class="status">{{ d.status }}</span></a></li>{% endfor %}</ul>
+    {% else %}<p class="none">No unresolved Critical defects in the project.</p>{% endif %}
+    <h3 class="queue-head">Awaiting verification <span class="count">{{ data.waiting|length }}</span></h3>
+    {% if data.waiting %}<ul class="rows">{% for r in data.waiting[:6] %}
+      <li><a class="row" href="{{ build_url(r.build, r.decision.pending[0].code) }}"><span class="num">{{ r.build.number }}</span><span class="row-main">{{ r.build.target }}<span class="row-sub">{{ r.decision.counts.pending|plural('required check') }} pending</span></span>{{ readiness(r.readiness) }}</a></li>{% endfor %}</ul>
+    {% else %}<p class="none">Every registered build has been worked through.</p>{% endif %}
+    <h3 class="queue-head">Eligible for sign-off <span class="count">{{ data.eligible|length }}</span></h3>
+    {% if data.eligible %}<ul class="rows">{% for r in data.eligible[:6] %}{% set n = r.decision.warnings|length %}
+      <li><a class="row" href="{{ url_for('main.build_detail', build_id=r.build.id, focus='signoff') }}"><span class="num">{{ r.build.number }}</span><span class="row-main">{{ r.build.target }}<span class="row-sub">{{ n|plural('warning') ~ ' to acknowledge' if n else 'All required checks passed' }}</span></span>{{ readiness(r.readiness) }}</a></li>{% endfor %}</ul>
+    {% else %}<p class="none">No build is waiting for sign-off.</p>{% endif %}
+  </section>
+  <section class="panel" aria-labelledby="activity-title">
+    <div class="panel-head"><h2 id="activity-title" class="panel-title">Recent activity</h2><a class="link" href="{{ url_for('main.activity') }}">All activity</a></div>
+    <ol class="timeline">{% for e in data.events %}{{ event(e) }}{% endfor %}</ol>
+  </section>
+</div>
+{% endif %}
+{% endblock %}

@@ -11,7 +11,7 @@ from flask import Flask, current_app
 from sqlalchemy import inspect, select
 
 from app.db import transaction
-from app.models import Build, Meta, Project
+from app.models import Meta
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -56,46 +56,24 @@ def init_db() -> str:
     return current_app.config["DATABASE"]
 
 
-DEMO_BUILD = {
-    "project": "Swordster",
-    "build_number": "1046",
-    "branch": "develop",
-    "commit_hash": "9f8e7d6",
-    "platform": "Windows",
-    "configuration": "Release",
-    "release_notes": "Synthetic demo record",
-}
+def seed_demo(scenario: str = "studio") -> bool:
+    """Add synthetic records to an empty demo database.
 
-
-def seed_demo() -> bool:
-    """Add synthetic demo records once. Returns False when they already exist."""
+    Returns False and changes nothing when any build is already registered."""
     if current_app.config["MODE"] != "demo" or stored_mode() != "demo":
         raise ModeMismatch("seed-demo only writes to a demo database. Run init-db in demo mode.")
-    from app import services
+    from app import demo
 
-    with transaction() as session:
-        exists = session.scalar(
-            select(Build.id)
-            .join(Project)
-            .where(
-                Project.name == DEMO_BUILD["project"],
-                Build.number == int(DEMO_BUILD["build_number"]),
-                Build.platform == DEMO_BUILD["platform"],
-                Build.configuration == DEMO_BUILD["configuration"],
-            )
-        )
-    if exists:
-        return False
-    build_id = services.register_build(DEMO_BUILD)
-    services.record_attempt(
-        build_id,
-        "TC-005",
-        {"revision": 0, "result": "Pass", "notes": "Simulated demo observation"},
-    )
+    with transaction():
+        if not demo.is_empty():
+            return False
+        demo.add_scenario(scenario)
     return True
 
 
 def register(app: Flask) -> None:
+    from app.demo import SCENARIOS
+
     @app.cli.command("init-db")
     def init_db_command():
         """Create or upgrade the database. Safe to repeat."""
@@ -103,9 +81,20 @@ def register(app: Flask) -> None:
         click.echo(f"Database ready ({current_app.config['MODE']} mode): {path}")
 
     @app.cli.command("seed-demo")
-    def seed_demo_command():
-        """Add synthetic Swordster records to the demo database."""
-        if seed_demo():
-            click.echo("Added synthetic Swordster build 1046 (Windows Release).")
+    @click.option(
+        "--scenario", type=click.Choice(list(SCENARIOS)), default="studio", show_default=True
+    )
+    @click.option("--reset", is_flag=True, help="Replace every record in the demo database.")
+    def seed_demo_command(scenario, reset):
+        """Add a synthetic Swordster scenario to the demo database."""
+        from app import demo
+
+        if reset:
+            if stored_mode() != "demo":
+                raise ModeMismatch("seed-demo only writes to a demo database.")
+            demo.load_scenario(scenario)
+            click.echo(f"Demo records replaced with: {SCENARIOS[scenario][0]}.")
+        elif seed_demo(scenario):
+            click.echo(f"Added synthetic records: {SCENARIOS[scenario][0]}.")
         else:
-            click.echo("Demo records already present; nothing changed.")
+            click.echo("Records already present; nothing changed. Use --reset to replace them.")

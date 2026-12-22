@@ -1,0 +1,4 @@
+<title>{% block title %}BuildGuard{% endblock %} | BuildGuard</title>
+<div id="view" data-section="{{ section }}" data-version="{{ snap.version if snap else 0 }}" data-critical="{{ snap.open_critical|length if snap else 0 }}"{% block live %}{% endblock %}>
+{% block content %}{% endblock %}
+</div>

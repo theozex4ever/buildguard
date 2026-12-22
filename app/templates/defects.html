@@ -1,0 +1,43 @@
+{% extends "partial.html" if partial else "base.html" %}
+{% from "_macros.html" import icon, severity, defect_status, register_button, empty, notices, filter_form, filter_select, filter_search %}
+{% block title %}Defects{% endblock %}
+{% block live %} data-live{% endblock %}
+{% block content %}
+{% set total = snap.defects|length %}
+{% set filtered = filters.values()|select|list %}
+{% set outcome = {'reported': 'Reported', 'reproduced': 'Still reproduces', 'verified': 'Fix verified'} %}
+<header class="page-head"><h1 tabindex="-1">Defects</h1>{% if snap.builds %}<a class="button is-primary" href="{{ url_for('main.new_defect') }}">{{ icon('plus') }}Report defect</a>{% endif %}</header>
+{{ notices() }}
+{% if not total %}
+{% call empty('No defects reported', 'Report one from a failed check, or on its own while exploring.' if snap.builds else 'Register a build first. Each defect needs the build it was found on.') %}
+{% if snap.builds %}<a class="button" href="{{ url_for('main.new_defect') }}">Report defect</a>{% else %}{{ register_button(False) }}{% endif %}{% endcall %}
+{% else %}
+{% call filter_form(url_for('main.defects'), 'Filter defects') %}
+  {{ filter_search('ID or words in the report', filters.q) }}
+  {{ filter_select('status', 'Status', filters.status, [('unresolved', 'Any unresolved')] + rules.STATUSES|zip_self) }}
+  {{ filter_select('severity', 'Severity', filters.severity, rules.SEVERITIES|zip_self) }}
+  {{ filter_select('priority', 'Priority', filters.priority, rules.PRIORITIES|zip_self) }}
+  <div class="filter"><label for="filter-build">Origin build</label><span class="select"><select class="control" id="filter-build" name="build"><option value="">All</option>{% for b in origins %}<option value="{{ b.id }}"{{ ' selected' if b.id|string == filters.build }}>{{ b.number }} {{ b.target }}</option>{% endfor %}</select>{{ icon('chevron') }}</span></div>
+  {% if filtered %}<a class="button is-quiet" id="clear-filters" href="{{ url_for('main.defects') }}">Clear filters</a>{% endif %}
+  <p class="filter-count" data-testid="filter-count"{% if filtered %} data-announce{% endif %}>{{ rows|length ~ ' of ' ~ total ~ ' defects' if filtered else total|plural('defect') }}, last updated first</p>
+{% endcall %}
+{% if not rows %}
+{% call empty('No defects match', 'Try other words or clear the filters.') %}<a class="button" href="{{ url_for('main.defects') }}">Clear filters</a>{% endcall %}
+{% else %}
+<div class="panel is-flush"><table class="table defects" role="table" data-testid="defects-table">
+  <thead role="rowgroup"><tr role="row">{% for h in ('Defect', 'Title', 'Severity', 'Priority', 'Status', 'Origin', 'Latest observation', 'Updated') %}<th scope="col" role="columnheader">{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody role="rowgroup">
+  {% for d in rows %}{% set last = d.observations[-1] %}
+  <tr role="row" id="defect-{{ d.key }}">
+    <th scope="row" role="rowheader" class="cell-id"><a class="link id is-cover" href="{{ url_for('main.defect_detail', key=d.key) }}">{{ d.key }}</a></th>
+    <td role="cell" class="cell-title">{{ d.title }}</td>
+    <td role="cell" class="cell-sev">{{ severity(d.severity) }}</td>
+    <td role="cell" class="cell-pri"><span class="sr-label">Priority </span>{{ d.priority }}</td>
+    <td role="cell" class="cell-status">{{ defect_status(d) }}</td>
+    <td role="cell" class="cell-origin"><span class="sr-label">Origin </span><span class="num">{{ snap.builds[d.origin_build_id].number }}</span></td>
+    <td role="cell" class="cell-obs">{{ outcome[last.outcome] }} on <span class="num">{{ snap.builds[last.build_id].number }}</span></td>
+    <td role="cell" class="cell-date muted">{{ d.updated_at|stamp }}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+{% endif %}{% endif %}
+{% endblock %}

@@ -2,59 +2,108 @@
 
 # BuildGuard
 
-BuildGuard helps game testers track smoke checks, investigate failures and decide whether a build is ready for QA sign-off. The M1 Flask application records one complete decision for a build with persistent storage. The M0 prototype shows the full planned workflow with synthetic Swordster data and runs without installation.
+**Is this build ready, and how do we know?**
 
-## M1 setup
+BuildGuard is a QA workspace for game builds. Testers record smoke checks, report defects and verify fixes against specific builds. BuildGuard works out whether a build is ready for QA sign-off, and shows the evidence behind every answer.
 
-Requires Linux and Python 3.12. No game files, browser driver or network services are needed.
+![One defect from failure to verified fix and sign-off](docs/images/demo.gif)
+
+*Every record shown is synthetic. [How this was recorded](scripts/record_demo.py).*
+
+## The problem it solves
+
+Spreadsheets lose the details that decide a release. Which build was that tested on? Did anyone verify the fix, or did a developer just say it was done? Was the sign-off given before or after the last failure?
+
+- **A fix is verified against a build.** An unresolved Critical defect carries into every later build on the same platform and configuration until someone tests the fix there. Verifying it on 1048 never clears 1047.
+- **A sign-off belongs to its evidence.** Any new result or defect change makes it out of date. It stays in the history.
+- **History is append-only.** A retest adds an attempt. Correcting a typo keeps the original and asks why.
+- **The server decides.** The page, the API and the command line runner share the same rules, checked inside the same transaction as the write.
+- **Two testers can't overwrite each other.** A stale save is refused, shows what changed and keeps the typed note.
+
+## Try it
+
+You need Linux, Python 3.12 and nothing else. There is no build step, no account and no network access at runtime.
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[test]'
-python -m flask --app app init-db
-python -m flask --app app seed-demo
-python -m flask --app app run
+make demo
 ```
 
-Open http://127.0.0.1:5000. `make demo` runs the last three commands. `init-db` is safe to repeat. `seed-demo` adds one synthetic build, 1046 Windows Release, and leaves existing records alone. `GET /health` returns `{"status": "ok"}` when the database is reachable and initialized for the current mode.
+Open http://127.0.0.1:5000 and choose **Start the walkthrough**. It takes about a minute, and ends with ways to try to break it.
 
-Data stays in `instance/`, which Git ignores. Demo mode is the default and keeps synthetic records in `instance/buildguard-demo.sqlite`. Set `BUILDGUARD_MODE=local` for real verification records in `instance/buildguard-local.sqlite`. `init-db` stamps each database with its mode. Every request checks that stamp inside its transaction, so the app refuses a database in the other mode or one never initialized (HTTP 503). `seed-demo` writes only to demo databases. `BUILDGUARD_DATABASE=/path/file.sqlite` selects a database file explicitly.
+| Overview | Build |
+|---|---|
+| ![Latest builds and what needs attention](docs/images/overview.png) | ![Checklist beside the release decision](docs/images/build.png) |
+| **Compare** | **Defect** |
+| ![What changed between two builds](docs/images/compare.png) | ![One defect across builds](docs/images/defect.png) |
 
-### M1 retest
+### Built for repeated work
 
-1. Choose **Register build** and enter Swordster 1047, branch `develop`, commit `a1b2c3d`, Linux, Debug. Readiness is **Pending**.
-2. Record TC-005 as **Fail** with “Attack ignored after pause.” Readiness is **Blocked**, the summary names the failed check and sign-off is disabled.
-3. Reload. The failure and its note remain. Record **Pass** with “Retested after resetting controller bindings.” Readiness is **Ready**.
-4. Sign off. Both attempts stay in the history in order.
+- Run a regression pass from the keyboard: `U` finds the next pending check, `P` passes it and moves on, `F` opens a note. `?` lists every key.
+- `Ctrl K` jumps to any build, defect or action.
+- Drop a file or paste a screenshot to attach evidence.
+- Notes survive reloads, conflicts and a stopped server.
+- Open pages update when someone else records a result.
+- Copy a build report as Markdown for a ticket or chat ([sample](docs/samples/build-1047-report.md)).
 
-The server checks readiness and the page revision again when it records a sign-off. A blocked or stale request returns HTTP 409 and records nothing. Every new attempt advances the revision, so an earlier sign-off no longer counts but stays in the history.
+## How it works
 
-### Checks
+```text
+Browser (HTML, htmx)     Scripts (JSON API)     buildguard-runner
+         \                      |                      /
+          routes.py          api.py  <-----------------
+                 \            /
+                  app/services      one transaction per write
+                       |
+                  app/rules.py      pure functions, no I/O
+                       |
+                     SQLite
+```
+
+- [`app/rules.py`](app/rules.py) is the release decision: evidence in, readiness and reasons out.
+- [`app/services/`](app/services) holds every write, its validation and its revision check. HTML and JSON handlers only translate.
+- [`buildguard_runner/`](buildguard_runner) launches a game export, waits for a readiness signal and records the result as TC-001. See [Verify a local export](docs/runner.md).
+- The API reference is at `/api/docs` in the running app. API tests check every response against the [OpenAPI document](app/openapi.py).
+
+The [glossary](GLOSSARY.md) defines the terms. The [decision records](docs/adr) explain the trade-offs, starting with [reads from one snapshot](docs/adr/0007-snapshot-and-scope.md).
+
+## Tests
 
 ```bash
-python -m ruff check .
-python -m pytest tests/unit         # RULE-01 to RULE-10 release decision combinations
-python -m pytest tests/integration  # M1 scenario and server rules against a live loopback server
+make check                        # lint, then every test that needs no browser
+make smoke                        # six browser tests
+make test-ui BROWSER=firefox      # the full browser suite, in chrome or firefox
 ```
 
-`make check` runs all three. Integration tests start their own server on a free loopback port with a temporary database. Selenium coverage begins in M3. `.github/workflows/ci.yml` runs these checks on pull requests.
+| Suite | Tests | Covers |
+|---|---:|---|
+| Unit, services, API, integration, runner | 657 | Rules, storage, races, HTTP contract, security, export launches |
+| Browser (Selenium) | 47 | Workflows, keyboard, drafts, conflicts, phone width, no JavaScript |
 
-## M0 prototype walkthrough
+Last local run, 21 December 2026: 704 passed with Chrome 159 in 2 min 38 s. The browser suite in Firefox 162 passed 45 and skipped 2, which cover Chrome-only features.
 
-Open [the prototype](prototype/index.html) in a desktop browser. The default workspace shows 1047 blocked and 1048 partway through regression. Press `?` for shortcuts.
+The [test matrix](docs/test-matrix.md) links each risk to its test. A failing browser test saves a screenshot, page, console and server log ([sample](docs/samples)). Selenium downloads a driver on first use, and a browser if none is installed.
 
-To replay from registration, press `.` for **Prototype controls**, select **Before Build 1047**, then choose **Load this data**. **Loading a scenario replaces this prototype’s records and drafts in your browser.** Keep Linux and Debug selected for both builds.
+## Settings
 
-1. Press `N` to register build 1047 on branch `develop`. Fail TC-005 with “Attack ignored after pause.” File a linked Critical defect and check that approval is blocked.
-2. Register build 1048. Check that its checklist starts fresh and the unresolved defect still blocks approval.
-3. Open the carried defect and mark it ready for verification. Return to 1048 and pass TC-005. Verify the fix on 1048. With eight required checks left, readiness should be **Testing**.
-4. Pass the remaining required checks. Compare the builds, sign off on 1048 and confirm that 1047 still shows its original failure.
+| Variable | Default | Use |
+|---|---|---|
+| `BUILDGUARD_MODE` | `demo` | `local` keeps real records in a separate database and allows exports |
+| `BUILDGUARD_DATABASE` | `instance/buildguard-<mode>.sqlite` | Another database file |
+| `BUILDGUARD_HOSTS` | `127.0.0.1,localhost,[::1]` | Host names the server answers to |
 
-## Check recovery
+`make demo` runs `init-db`, `seed-demo` and `run`. `init-db` is safe to repeat. `seed-demo` fills an empty database and leaves existing records alone. Each database is stamped with its mode, and the app refuses to open one in the other mode.
 
-On a build, press `.` and enable **Fail the next save**. Record a failure with a note. Check that the note survives reload, then retry. To simulate a stale page, use **Change Build … in another tab** before saving. Refresh and review the changed evidence before retrying.
+## Limitations
 
-The prototype keeps data in browser storage when available. It treats higher build numbers on the same project, platform and configuration as later builds for fix verification. All results and sign-offs in this prototype are simulated. The [prototype brief](docs/prototype.md) lists the interaction checks. The [implementation plan](BuildGuard_AGENT_PLAN.md) defines later milestones.
+- **No real game export has been verified yet.** The runner is tested with a synthetic script. It launches on Linux only.
+- It is a local tool for one operator. There are no accounts, so records don't say who tested.
+- The checklist is fixed in code, and Swordster is the only project configured.
+- Hosted CI hasn't run yet. The results above are from one Linux machine.
+- QA sign-off records an assessment. It doesn't authorize a release.
 
-Created in [T3 Code](https://t3.codes).
+## About
+
+Built by Theo Garcia, a tool developer moving into software QA. It was developed with AI assistance: AI agents wrote most of the code and tests under a [written plan](BuildGuard_AGENT_PLAN.md) with recorded decisions and acceptance checks. The original clickable prototype is still in [`prototype/`](prototype/index.html).
