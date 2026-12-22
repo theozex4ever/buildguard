@@ -17,12 +17,19 @@ def test_init_db_is_repeatable_and_preserves_records(app):
         assert [b.number for b in list_builds()] == [1047]
 
 
-def test_seed_demo_adds_synthetic_records_once_and_preserves_others(app):
+def test_seed_demo_fills_an_empty_database_once(app):
+    with app.app_context():
+        assert seed_demo() is True
+        seeded = [(b.id, b.revision) for b in list_builds()]
+        assert seed_demo() is False
+        assert [(b.id, b.revision) for b in list_builds()] == seeded
+
+
+def test_seed_demo_leaves_existing_records_alone(app):
     with app.app_context():
         register_build(BUILD_1047)
-        assert seed_demo() is True
         assert seed_demo() is False
-        assert sorted(b.number for b in list_builds()) == [1046, 1047]
+        assert [b.number for b in list_builds()] == [1047]
 
 
 def test_seed_demo_refuses_a_local_database(tmp_path):

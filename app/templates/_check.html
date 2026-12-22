@@ -1,0 +1,71 @@
+{%- set code, latest, outcome = view.code, view.current, view.result -%}
+{%- set id, rf = 'check-' ~ code, 'record-' ~ build.id ~ '-' ~ code -%}
+{%- set failed_here = failed_form == rf -%}
+{%- set recording = failed_here or (open_code == code and picked in rules.RESULTS) -%}
+{%- set is_open = open_code == code and (recording or failed_form or view.attempts or picked) -%}
+{%- set chosen = draft.result if failed_here else picked if open_code == code else '' -%}
+{%- set outcomes = [('Pass', 'Pass', 'check', 'pass'), ('Fail', 'Fail', 'cross', 'fail'), ('Blocked', 'Blocked', 'halt', 'halt')] -%}
+<li class="check{{ ' is-open' if is_open }}" id="{{ id }}" data-code="{{ code }}" data-result="{{ outcome }}" data-testid="item-{{ code }}"{% if view.attempts %} data-attempted{% endif %}>
+  <div class="check-row">
+    <span class="id check-code">{{ code }}</span>
+    <div class="check-main">
+      <h3><a class="check-title" id="{{ id }}-title" role="button" href="{{ build_url(build, code) }}" data-action="toggle-check" data-code="{{ code }}" aria-expanded="{{ 'true' if is_open else 'false' }}" aria-controls="{{ id }}-detail">{{ view.title }}</a>{% if not view.required %}<span class="optional">Optional</span>{% endif %}</h3>
+      {% if latest %}<p class="observation">{% if latest.notes %}<span>{{ latest.notes }}</span>{% endif %}<span class="muted">{{ latest.recorded_at|stamp }}{% if latest.sequence > 1 %}, attempt {{ latest.sequence }}{% endif %}{% if latest.corrected %}, corrected{% endif %}</span></p>{% endif %}
+    </div>
+    <div class="check-result"><span data-testid="result-{{ code }}">{{ result(outcome) }}</span><span class="save-state is-draft" data-draft-state="{{ rf }}" hidden>{{ icon('draft') }}<span></span></span>{% if code in saved %}<span class="save-state is-saved">{{ icon('check') }}Saved</span>{% endif %}</div>
+    <div class="check-actions">
+    {% if latest %}
+      <a class="button is-small" role="button" id="{{ id }}-retest" href="{{ url_for('main.build_detail', build_id=build.id, check=code, result='Pass') }}" data-action="record" data-code="{{ code }}" aria-label="Retest {{ code }}">Retest</a>
+      <a class="button is-small is-quiet" role="button" href="{{ build_url(build, code) }}" data-action="toggle-check" data-code="{{ code }}" aria-label="History of {{ code }}">History</a>
+    {% else %}
+      <form method="post" action="{{ url_for('main.record_attempt', build_id=build.id, case_code=code) }}" data-quick data-code="{{ code }}" id="{{ id }}-quick"><input type="hidden" name="revision" value="{{ build.revision }}"><input type="hidden" name="seen" value="{{ snap.version }}"><button class="button is-small is-pass" id="{{ id }}-pass" name="result" value="Pass" data-testid="pass-{{ code }}" aria-label="Pass {{ code }}">Pass</button></form>
+      {% for r in ('Fail', 'Blocked') %}<a class="button is-small is-{{ 'fail' if r == 'Fail' else 'halt' }}" role="button" id="{{ id }}-{{ r|lower }}" href="{{ url_for('main.build_detail', build_id=build.id, check=code, result=r) }}" data-action="record" data-result="{{ r }}" data-code="{{ code }}" data-testid="{{ r|lower }}-{{ code }}" aria-label="{{ r }} {{ code }}">{{ r }}</a>{% endfor %}
+    {% endif %}
+    </div>
+  </div>
+  <div class="check-detail" id="{{ id }}-detail"{% if not is_open %} hidden{% endif %}>
+    <form class="record" method="post" action="{{ url_for('main.record_attempt', build_id=build.id, case_code=code) }}" novalidate id="{{ rf }}" data-draft="{{ rf }}" data-code="{{ code }}" aria-label="Record a result for {{ code }}" data-testid="attempt-form-{{ code }}"{% if not recording %} hidden{% endif %}>
+      {% if failed_here %}{{ form_error(error, rf, changes) }}{% endif %}
+      <input type="hidden" name="revision" value="{{ build.revision }}"><input type="hidden" name="seen" value="{{ snap.version }}">
+      {{ choice(rf, 'result', 'Retest result' if latest else 'Result', chosen, outcomes, field_errors if failed_here else {}) }}
+      {{ textarea(rf, 'notes', 'Note', draft.notes if failed_here else '', field_errors if failed_here else {}, 'Optional for a Pass. For a Fail, record what you saw. Blocked means the check couldn’t be run.', rows=2) }}
+      <div class="form-actions">{{ submit('Save result', rf, 'save-' ~ code) }}<button type="button" class="button is-quiet needs-js" data-action="discard" data-form-key="{{ rf }}" data-code="{{ code }}">Discard</button><span class="hint keys-hint needs-js"><kbd>Ctrl</kbd> <kbd>Enter</kbd> saves, <kbd>Esc</kbd> keeps the draft and closes</span></div>
+    </form>
+    {% if view.needs_report %}{% set lf = 'link-' ~ build.id ~ '-' ~ code %}
+    <div class="after-fail">
+      <p><strong>No defect is linked to this failure.</strong> Report it with the details filled in, or link one that’s already known.</p>
+      <a class="button" id="report-{{ code }}" href="{{ url_for('main.new_defect', build=build.id, check=code) }}">{{ icon('defect') }}Report defect</a>
+      {% if page.linkable %}<form class="link-form" method="post" action="{{ url_for('main.link_defect', build_id=build.id, case_code=code) }}" novalidate>
+        {% if failed_form == lf %}{{ form_error(error, lf) }}{% endif %}<input type="hidden" name="notes" value="{{ latest.notes }}">
+        <div class="field{{ ' has-error' if failed_form == lf }}"><label for="{{ lf }}-defect">Existing defect</label><span class="select"><select class="control" id="{{ lf }}-defect" name="defect"><option value="">Choose a defect</option>{% for d in page.linkable %}<option value="{{ d.key }}">{{ d.key }} {{ d.title }}</option>{% endfor %}</select>{{ icon('chevron') }}</span>{% if failed_form == lf %}{{ field_error(field_errors, 'defect', lf) }}{% endif %}</div>
+        {{ submit('Link defect', lf, primary=False) }}</form>{% endif %}
+    </div>{% endif %}
+    <div class="detail-grid">
+      <section><h4>How to check</h4><p>{{ view.steps or view.title }}</p>{% if view.expected %}<p class="muted">Expect: {{ view.expected }}</p>{% endif %}<p class="muted">{{ view.priority }} priority, {{ 'required' if view.required else 'optional' }}.</p></section>
+      <section class="is-wide"><h4>History on this build</h4>
+        {% if view.attempts %}<ol class="attempts" data-testid="history-{{ code }}">{% for a in view.attempts %}{% set cf = 'correct-' ~ build.id ~ '-' ~ code ~ '-' ~ a.sequence %}{% set ef = 'evidence-' ~ build.id ~ '-' ~ code ~ '-' ~ a.sequence %}
+          <li class="attempt{{ ' is-current' if loop.last }}" id="{{ id }}-attempt-{{ a.sequence }}" data-testid="attempt-{{ code }}-{{ a.sequence }}">
+            <div class="attempt-head"><span class="attempt-seq">Attempt {{ a.sequence }}</span><span data-testid="attempt-result">{{ result(a.result) }}</span>{% if loop.last %}<span class="muted">Current result</span>{% endif %}<span class="muted">{{ a.recorded_at|stamp }}</span></div>
+            <p data-testid="attempt-notes"{% if not a.notes %} class="muted"{% endif %}>{{ a.notes or 'No note.' }}</p>
+            {% for c in a.corrections %}<p class="correction">Corrected {{ c.recorded_at|stamp(true) }}: {{ c.reason }}{% if loop.last %} <span class="muted">First recorded as {{ a.recorded_result }}{% if a.recorded_notes %}, “{{ a.recorded_notes }}”{% endif %}.</span>{% endif %}</p>{% endfor %}
+            {{ evidence(a.evidence) }}
+            <details class="amend" id="{{ cf }}-toggle"{% if failed_form in (cf, ef) %} open{% endif %}><summary>Correct or attach evidence</summary>
+              {{ upload(ef, url_for('main.add_attempt_evidence', build_id=build.id, case_code=code, sequence=a.sequence), field_errors if failed_form == ef else {}, error if failed_form == ef else none) }}
+              <form class="form is-compact" method="post" action="{{ url_for('main.correct_attempt', build_id=build.id, case_code=code, sequence=a.sequence) }}" novalidate data-draft="{{ cf }}" data-testid="correct-{{ code }}-{{ a.sequence }}">
+                {% set here = failed_form == cf %}{% set ce = field_errors if here else {} %}
+                {% if here %}{{ form_error(error, cf, changes) }}{% endif %}
+                <p class="hint">Use this for a recording mistake. The original stays in the history. If you ran the check again, record a retest instead.</p>
+                <input type="hidden" name="revision" value="{{ build.revision }}"><input type="hidden" name="seen" value="{{ snap.version }}">
+                {{ choice(cf, 'result', 'Correct result', draft.result if here else a.result, outcomes, ce) }}
+                {{ textarea(cf, 'notes', 'Correct note', draft.notes if here else a.notes, ce, rows=2, optional=True) }}
+                {{ textarea(cf, 'reason', 'Why the entry was wrong', draft.reason if here else '', ce, rows=2) }}
+                <div class="form-actions">{{ submit('Save correction', cf, primary=False) }}</div>
+              </form></details>
+          </li>{% endfor %}</ol>
+        {% else %}<p class="muted">Pending. No attempt recorded on Build {{ build.number }}.</p>{% endif %}
+        {% if view.defects %}<p class="linked">Linked: {% for d in view.defects %}{% set s = snap.standing(d, build) %}{{ defect_link(d) }} <span class="muted">{{ d.status if not s else 'unresolved on this build' if s.standing.unresolved else d.disposition if s.standing.dispositioned else 'verified on this build' }}</span>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+      </section>
+      {% if view.earlier %}<section><h4>On earlier builds</h4><ul class="earlier">{% for b, i in view.earlier %}<li><a class="link num" href="{{ build_url(b, i.code) }}">{{ b.number }}</a>{{ result(i.result) }}<span class="earlier-note">{{ i.current.notes }}</span></li>{% endfor %}</ul><p class="hint">For comparison only. These don’t count here.</p></section>{% endif %}
+    </div>
+  </div>
+</li>

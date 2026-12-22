@@ -1,8 +1,6 @@
-{% extends "base.html" %}
+{% extends "partial.html" if partial else "base.html" %}
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
-<div class="alert is-error" role="alert" data-testid="error-alert">
-  <svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg>
-  <div><h1>{{ title }}</h1><p>{{ message }}</p></div>
-</div>
+<header class="page-head"><h1 tabindex="-1">{{ title }}</h1></header>
+<div class="empty" role="alert" data-testid="error-alert"><p>{{ message }}</p><a class="button" href="{{ url_for('main.index') }}">Open Overview</a></div>
 {% endblock %}

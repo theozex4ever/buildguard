@@ -10,7 +10,7 @@ import pytest
 import requests
 from werkzeug.serving import make_server
 
-from app import create_app
+from app import checklists, create_app
 from app.cli import init_db
 
 
@@ -27,10 +27,18 @@ def app(tmp_path):
 
 
 @pytest.fixture
+def one_check(monkeypatch):
+    """The M1 checklist: TC-005 alone decides the build."""
+    prefix, template = checklists.PROJECTS["Swordster"]
+    only = tuple(c for c in template if c.code == "TC-005")
+    monkeypatch.setitem(checklists.PROJECTS, "Swordster", (prefix, only))
+
+
+@pytest.fixture
 def server(app):
     """Run the app on 127.0.0.1 with an OS-assigned port; stop it even on failure."""
     httpd = make_server("127.0.0.1", 0, app, threaded=True)
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread = threading.Thread(target=httpd.serve_forever, args=(0.02,), daemon=True)
     thread.start()
     base = f"http://127.0.0.1:{httpd.server_port}"
     deadline = time.monotonic() + 10

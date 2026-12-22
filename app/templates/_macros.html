@@ -1,20 +1,201 @@
-{% macro readiness(value) -%}
-{%- set tone = {'Pending': ('is-pending', 'i-pending'), 'Testing': ('is-testing', 'i-testing'),
-  'Blocked': ('is-blocked', 'i-stop'), 'Ready with warnings': ('is-warn', 'i-warning'),
-  'Ready': ('is-ready', 'i-ready'), 'Configuration error': ('is-blocked', 'i-warning')}[value] -%}
-<span class="state {{ tone[0] }}" data-testid="readiness"><svg class="icon" aria-hidden="true"><use href="#{{ tone[1] }}"/></svg>{{ value }}</span>
+{%- macro icon(name) -%}<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-{{ name }}"/></svg>{%- endmacro %}
+
+{%- set readiness_style = {'Pending': ('pending', 'pending'), 'Testing': ('testing', 'testing'), 'Blocked': ('blocked', 'stop'),
+  'Ready with warnings': ('warn', 'warning'), 'Ready': ('ready', 'ready'), 'Configuration error': ('blocked', 'warning')} -%}
+{%- set result_style = {'Pass': ('ready', 'check'), 'Fail': ('blocked', 'cross'), 'Blocked': ('halt', 'halt'), 'Pending': ('pending', 'pending')} -%}
+
+{%- macro readiness(value) -%}
+<span class="state is-{{ readiness_style[value][0] }}">{{ icon(readiness_style[value][1]) }}<span>{{ value }}</span></span>
+{%- endmacro %}
+{%- macro result(value) -%}
+<span class="state is-{{ result_style[value][0] }}">{{ icon(result_style[value][1]) }}<span>{{ value }}</span></span>
+{%- endmacro %}
+{%- macro severity(value) -%}<span class="severity is-{{ value|lower }}">{{ value }}</span>{%- endmacro %}
+{%- macro signoff(build) -%}
+{%- if build.signed_off -%}<span class="state is-approved">{{ icon('check') }}<span>Signed off</span></span>
+{%- else -%}<span class="muted">{{ 'Out of date' if build.ever_signed_off else 'Not signed off' }}</span>{%- endif -%}
+{%- endmacro %}
+{%- macro defect_status(d) -%}
+<span class="status">{{ d.status }}{% if d.disposition %}<span class="muted">, {{ d.disposition }}</span>{% endif %}</span>
+{%- endmacro %}
+{%- macro defect_link(d) -%}<a class="link id" href="{{ url_for('main.defect_detail', key=d.key) }}">{{ d.key }}</a>{%- endmacro %}
+{%- macro build_url(b, code=None) -%}{{ url_for('main.build_detail', build_id=b.id, check=code) }}{%- endmacro %}
+{%- macro build_link(b, code=None) -%}<a class="link" href="{{ build_url(b, code) }}">Build {{ b.number }}</a>{%- endmacro %}
+
+{#- Compact run of check results. Shape and text carry state, not colour alone. -#}
+{%- macro strip(build) -%}
+<span class="strip" role="img" aria-label="{% for i in build.items %}{{ i.code }} {{ i.result }}{{ ', ' if not loop.last }}{% endfor %}">
+{%- for i in build.items %}<span class="cell is-{{ i.result|lower }}{{ '' if i.required else ' is-optional' }}">{{ icon(result_style[i.result][1]) }}</span>{% endfor -%}
+</span>
 {%- endmacro %}
 
-{% macro result(value) -%}
-{%- set tone = {'Pending': ('is-pending', 'i-pending'), 'Pass': ('is-ready', 'i-check'),
-  'Fail': ('is-blocked', 'i-cross'), 'Blocked': ('is-blocked', 'i-halt')}[value] -%}
-<span class="state {{ tone[0] }}"><svg class="icon" aria-hidden="true"><use href="#{{ tone[1] }}"/></svg>{{ value }}</span>
+{%- macro register_button(primary=True) -%}
+<a class="button{{ ' is-primary' if primary }}" href="{{ url_for('main.new_build') }}" data-testid="register-link">{{ icon('plus') }}Register build</a>
 {%- endmacro %}
 
-{% macro field_error(errors, name) -%}
-{%- if errors.get(name) %}
-<p class="field-error" id="{{ name }}-error" data-testid="error-{{ name }}">
-  <svg class="icon" aria-hidden="true"><use href="#i-warning"/></svg>{{ errors[name] }}
-</p>
-{%- endif %}
+{%- macro empty(title, text) -%}
+<div class="empty" data-testid="empty"><h2>{{ title }}</h2><p>{{ text }}</p>{{ caller() if caller }}</div>
+{%- endmacro %}
+
+{%- macro notices() -%}
+{%- for category, message in get_flashed_messages(with_categories=true) if category != 'saved' %}
+<p class="notice" data-testid="notice" data-announce>{{ icon('check') }}<span>{{ message }}</span></p>
+{%- endfor -%}
+{%- endmacro %}
+
+{#- Problems stay next to the work until they are resolved. -#}
+{%- macro form_error(error, form, changes=()) -%}
+{%- if error -%}
+<div class="alert {{ 'is-warn' if error.code == 'stale-revision' else 'is-error' }}" role="alert" id="{{ form }}-error" data-testid="error-alert" data-error-code="{{ error.code }}">
+  {{ icon('warning') }}<div>
+  {%- if error.code == 'stale-revision' %}
+    <p><strong>Not saved. This page was out of date.</strong> It now shows the latest records, and what you entered is kept below. Review the change, then save again if it still holds.</p>
+    {%- if changes %}<ul>{% for e in changes[:5] %}<li>{{ e.title }}, {{ e.at|when(true) }}</li>{% endfor %}</ul>{% endif %}
+  {%- elif error.errors is defined %}
+    <p><strong>Not saved.</strong> {{ error.message }}</p>
+  {%- else %}
+    <p><strong>Not saved.</strong> {{ error.message }}</p>
+  {%- endif %}
+  </div>
+</div>
+{%- endif -%}
+{%- endmacro %}
+
+{%- macro field_error(errors, name, form) -%}
+{%- if errors.get(name) %}<p class="field-error" id="{{ form }}-{{ name }}-error" data-testid="error-{{ name }}">{{ icon('warning') }}{{ errors[name] }}</p>{% endif -%}
+{%- endmacro %}
+
+{%- macro describe(form, name, errors, hint, optional) -%}
+{%- if hint or errors.get(name) %} aria-describedby="{% if hint %}{{ form }}-{{ name }}-hint{% endif %}{% if errors.get(name) %} {{ form }}-{{ name }}-error{% endif %}"{% endif -%}
+{%- if errors.get(name) %} aria-invalid="true"{% endif %}{% if not optional %} aria-required="true"{% endif -%}
+{%- endmacro %}
+
+{%- macro field(form, name, label, errors={}, hint='', optional=False) -%}
+<div class="field{{ ' has-error' if errors.get(name) }}">
+  <label for="{{ form }}-{{ name }}">{{ label }}{% if optional %} <span class="muted">optional</span>{% endif %}</label>
+  {{ caller() }}
+  {% if hint %}<p class="hint" id="{{ form }}-{{ name }}-hint">{{ hint }}</p>{% endif %}
+  {{ field_error(errors, name, form) }}
+</div>
+{%- endmacro %}
+
+{%- macro input(form, name, label, value='', errors={}, hint='', optional=False, mono=False, numeric=False, list=None) -%}
+{%- call field(form, name, label, errors, hint, optional) -%}
+<input class="control{{ ' is-mono' if mono }}" type="text" id="{{ form }}-{{ name }}" name="{{ name }}" value="{{ value if value is not none else '' }}" autocomplete="off"{% if mono or numeric %} spellcheck="false"{% endif %}{% if numeric %} inputmode="numeric"{% endif %}{% if list %} list="{{ list }}"{% endif %}{{ describe(form, name, errors, hint, optional) }}>
+{%- endcall -%}
+{%- endmacro %}
+
+{%- macro textarea(form, name, label, value='', errors={}, hint='', optional=False, rows=3) -%}
+{%- call field(form, name, label, errors, hint, optional) -%}
+<textarea class="control" id="{{ form }}-{{ name }}" name="{{ name }}" rows="{{ rows }}" data-testid="{{ name }}-{{ form }}"{{ describe(form, name, errors, hint, optional) }}>{{ value if value is not none else '' }}</textarea>
+{%- endcall -%}
+{%- endmacro %}
+
+{#- choices are (value, label) pairs -#}
+{%- macro select(form, name, label, value, choices, errors={}, hint='', placeholder=None, optional=False) -%}
+{%- call field(form, name, label, errors, hint, optional) -%}
+<span class="select"><select class="control" id="{{ form }}-{{ name }}" name="{{ name }}"{{ describe(form, name, errors, hint, optional) }}>
+  {%- if placeholder %}<option value="">{{ placeholder }}</option>{% endif %}
+  {%- for v, text in choices %}<option value="{{ v }}"{{ ' selected' if v|string == value|string }}>{{ text }}</option>{% endfor %}
+</select>{{ icon('chevron') }}</span>
+{%- endcall -%}
+{%- endmacro %}
+
+{#- Segmented radio group. choices are (value, label, icon, tone). Native radios keep arrow keys. -#}
+{%- macro choice(form, name, label, value, choices, errors={}) -%}
+<fieldset class="field choice{{ ' has-error' if errors.get(name) }}"{% if errors.get(name) %} aria-describedby="{{ form }}-{{ name }}-error"{% endif %}>
+  <legend>{{ label }}</legend>
+  <div class="segments">
+  {%- for c in choices %}
+    <label class="segment{{ ' is-' ~ c[3] if c|length > 3 }}"><input type="radio" id="{{ form }}-{{ name }}{{ '-' ~ loop.index0 if not loop.first }}" name="{{ name }}" value="{{ c[0] }}"{{ ' checked' if value == c[0] }}><span>{{ icon(c[2]) if c|length > 2 }}{{ c[1] }}</span></label>
+  {%- endfor %}
+  </div>
+  {{ field_error(errors, name, form) }}
+</fieldset>
+{%- endmacro %}
+
+{%- macro submit(label, form, testid='', primary=True, disabled=False) -%}
+<button type="submit" class="button{{ ' is-primary' if primary }}" id="{{ form }}-submit"{% if testid %} data-testid="{{ testid }}"{% endif %}{% if disabled %} disabled{% endif %}><span class="spinner" aria-hidden="true"></span><span class="submit-label">{{ label }}</span></button>
+{%- endmacro %}
+
+{%- macro draft_note(form) -%}
+<span class="draft-note" data-draft-note="{{ form }}" hidden>{{ icon('draft') }}Unsaved draft, kept in this browser <button type="button" class="link" data-action="discard" data-form-key="{{ form }}">Discard</button></span>
+{%- endmacro %}
+
+{%- macro filter_select(name, label, value, choices) -%}
+<div class="filter"><label for="filter-{{ name }}">{{ label }}</label><span class="select"><select class="control" id="filter-{{ name }}" name="{{ name }}">
+  <option value="">All</option>{% for v, text in choices %}<option value="{{ v }}"{{ ' selected' if v|string == value|string }}>{{ text }}</option>{% endfor %}
+</select>{{ icon('chevron') }}</span></div>
+{%- endmacro %}
+{%- macro filter_search(label, value) -%}
+<div class="filter is-search"><label for="filter-q">{{ label }}</label><span class="search">{{ icon('search') }}<input class="control" id="filter-q" type="search" name="q" autocomplete="off" spellcheck="false" value="{{ value }}"></span></div>
+{%- endmacro %}
+{%- macro filter_form(action, label) -%}
+<form class="filters" id="filters" role="search" aria-label="{{ label }}" method="get" action="{{ action }}" hx-get="{{ action }}" hx-replace-url="true" hx-sync="this:replace" hx-trigger="input changed delay:120ms from:find input[type=search], change, submit">
+  {{ caller() }}
+  <noscript><button class="button">Apply</button></noscript>
+</form>
+{%- endmacro %}
+
+{%- macro event(e, hide_build=False, time_only=False) -%}
+{%- set to = url_for('main.defect_detail', key=e.defect.key) if e.defect else build_url(e.build, e.case_code) if e.build else None -%}
+{%- set icons = {'build': 'build', 'result': 'list', 'defect': 'defect', 'signoff': 'check'} -%}
+<li class="event" id="event-{{ e.id }}">
+  <span class="event-icon{{ ' is-blocked' if e.result in ('Fail', 'Blocked') else ' is-ready' if e.type == 'signoff' and 'revoked' not in e.title }}">{{ icon(result_style[e.result][1] if e.result else icons[e.type]) }}</span>
+  <div class="event-body">
+    <p class="event-title">{% if to %}<a class="link is-quiet" href="{{ to }}">{{ e.title }}</a>{% else %}{{ e.title }}{% endif %}</p>
+    {% if e.detail %}<p class="event-detail">{{ e.detail }}</p>{% endif %}
+    <p class="event-meta">{% if e.build and not hide_build %}<span>Build {{ e.build.number }}, {{ e.build.target }}</span>{% endif %}{% if time_only %}<time datetime="{{ e.at|iso }}" title="{{ e.at|utc }}">{{ e.at|clock_time }}</time>{% else %}{{ e.at|stamp }}{% endif %}</p>
+  </div>
+</li>
+{%- endmacro %}
+
+{%- macro evidence(files) -%}
+{%- for f in files %}
+<figure class="log">
+  <figcaption>{{ icon('file') }}<a class="link id" href="{{ url_for('main.evidence', evidence_id=f.id) }}" hx-boost="false" target="_blank" rel="noopener">{{ f.filename }}</a><span class="muted small">{{ f.size|file_size }}</span>{% if f.simulated %}<span class="tag">Simulated evidence</span>{% endif %}
+    <a class="link small" href="{{ url_for('main.evidence', evidence_id=f.id, download=1) }}" hx-boost="false" download aria-label="Download {{ f.filename }}">Download</a></figcaption>
+  {%- if f.is_image %}
+  <a href="{{ url_for('main.evidence', evidence_id=f.id) }}" hx-boost="false" target="_blank" rel="noopener"><img class="evidence-image" src="{{ url_for('main.evidence', evidence_id=f.id) }}" alt="{{ f.filename }}" loading="lazy"></a>
+  {%- elif f.preview %}
+  <pre tabindex="0" aria-label="{{ f.filename }}">{{ f.preview }}{% if f.size > 4000 %}
+… Open the file to see the rest.{% endif %}</pre>
+  {%- endif %}
+</figure>
+{%- endfor -%}
+{%- endmacro %}
+
+{%- macro upload(form, action, errors={}, error=None) -%}
+<form class="upload" method="post" action="{{ action }}" enctype="multipart/form-data" hx-encoding="multipart/form-data" id="{{ form }}" data-upload>
+  {% if error and not errors %}{{ form_error(error, form) }}{% endif %}
+  <label class="button is-small" for="{{ form }}-file">{{ icon('file') }}Attach evidence</label>
+  <input class="sr-only" type="file" id="{{ form }}-file" name="file" accept=".png,.jpg,.jpeg,.txt,.log" aria-describedby="{{ form }}-hint">
+  <span class="hint" id="{{ form }}-hint">PNG, JPEG, TXT or LOG, up to 5 MB.<span class="needs-js"> Drop a file or paste a screenshot.</span></span>
+  <noscript><button class="button is-small">Upload</button></noscript>
+  {{ field_error(errors, 'file', form) }}
+</form>
+{%- endmacro %}
+
+{%- macro trail(builds) -%}
+<div class="trail-scroll" tabindex="0" role="region" aria-label="Check trail, scrollable">
+  <table class="trail">
+    <caption class="sr-only">Current result of each check on recent comparable builds</caption>
+    <thead><tr><th scope="col"><span class="sr-only">Build</span></th>
+      {%- for c in builds[0].items %}<th scope="col"><span class="trail-code" aria-hidden="true">{{ c.code[-2:] }}</span><abbr title="{{ c.code }} {{ c.title }}">{{ c.short or c.title }}</abbr>{% if not c.required %}<span class="trail-optional">optional</span>{% endif %}</th>{% endfor %}</tr></thead>
+    <tbody>
+      {%- for b in builds %}
+      <tr{{ ' class=is-focus' if loop.first }}><th scope="row"><a class="link" href="{{ build_url(b) }}">{{ b.number }}</a></th>
+        {%- for c in builds[0].items %}{% set i = b.item(c.code) %}<td>{% if i %}<a class="cell is-{{ i.result|lower }}{{ '' if i.required else ' is-optional' }}" href="{{ build_url(b, i.code) }}" aria-label="{{ i.code }} on Build {{ b.number }}: {{ i.result }}" title="{{ i.code }} {{ i.result }}{% if i.current and i.current.notes %}: {{ i.current.notes }}{% endif %}">{{ icon(result_style[i.result][1]) }}</a>{% endif %}</td>{% endfor %}</tr>
+      {%- endfor %}
+    </tbody>
+  </table>
+</div>
+{%- endmacro %}
+
+{%- macro action_url(action, build) -%}
+{%- if action.kind == 'verify' -%}{{ url_for('main.defect_detail', key=action.code, verify=build.id) }}
+{%- elif action.kind == 'defect' -%}{{ url_for('main.defect_detail', key=action.code) }}
+{%- elif action.kind == 'check' -%}{{ url_for('main.build_detail', build_id=build.id, check=action.code) }}
+{%- elif action.kind == 'signoff' -%}{{ url_for('main.build_detail', build_id=build.id, focus='signoff') }}
+{%- else -%}{{ url_for('main.build_detail', build_id=build.id) }}{%- endif -%}
 {%- endmacro %}

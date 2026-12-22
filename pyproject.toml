@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "buildguard"
-version = "0.1.0"
+version = "1.0.0"
 description = "Local game build verification and QA sign-off"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -20,10 +20,14 @@ test = [
   "pytest==9.2.0",
   "requests==2.34.2",
   "ruff==0.17.8",
+  "selenium==4.55.0",
 ]
 
+[project.scripts]
+buildguard-runner = "buildguard_runner.cli:main"
+
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "buildguard_runner*"]
 
 [tool.setuptools.package-data]
 app = ["templates/**/*", "static/**/*"]
@@ -33,6 +37,7 @@ testpaths = ["tests"]
 addopts = "-ra --strict-markers"
 markers = [
   "smoke: fast end-to-end checks of the main journey",
+  "regression: full browser coverage beyond the smoke journey",
 ]
 
 [tool.ruff]

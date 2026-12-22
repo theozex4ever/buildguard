@@ -1,0 +1,39 @@
+{% extends "partial.html" if partial else "base.html" %}
+{% from "_macros.html" import icon, result, select, submit, draft_note, form_error, build_url, register_button, field_error %}
+{% block title %}Report defect{% endblock %}
+{% block content %}
+{% if not snap.builds %}
+<header class="page-head"><h1 tabindex="-1">Report defect</h1></header>
+<div class="empty"><h2>Register a build first</h2><p>Each defect needs the build it was found on.</p>{{ register_button(False) }}</div>
+{% else %}
+{% set f = 'report-' ~ (source.id if item else 'new') ~ '-' ~ (item.code if item else 'exploratory') %}
+{% set errors = error.errors if error and error.errors is defined else {} %}
+{% set back = build_url(source, item.code if item else None) if source else url_for('main.defects') %}
+<header class="page-head"><div><a class="back" href="{{ back }}">{{ icon('back') }}{{ 'Build ' ~ source.number if source else 'Defects' }}</a><h1 tabindex="-1">Report defect</h1></div></header>
+<div class="form-layout">
+  <form class="panel form" method="post" action="{{ url_for('main.create_defect') }}" enctype="multipart/form-data" hx-encoding="multipart/form-data" novalidate data-draft="{{ f }}" data-testid="defect-form">
+    {{ form_error(error, f) }}
+    {% if item %}
+    <input type="hidden" name="build_id" value="{{ source.id }}"><input type="hidden" name="case_code" value="{{ item.code }}">
+    <p class="form-context">From {{ item.code }} on Build {{ source.number }}, {{ source.target }}. Check the details before saving.</p>
+    {% else %}
+    <div class="field{{ ' has-error' if errors.build_id }}"><label for="{{ f }}-build_id">Found on</label>
+      <span class="select"><select class="control" id="{{ f }}-build_id" name="build_id" aria-required="true"><option value="">Choose a build</option>{% for b in snap.newest_builds %}<option value="{{ b.id }}"{{ ' selected' if source and b.id == source.id }}>Build {{ b.number }}, {{ b.target }}</option>{% endfor %}</select>{{ icon('chevron') }}</span>{{ field_error(errors, 'build_id', f) }}</div>
+    {% endif %}
+    {% include "_report_fields.html" %}
+    <div class="field"><label for="{{ f }}-file">Evidence <span class="muted">optional</span></label>
+      <input class="control is-file" type="file" id="{{ f }}-file" name="file" accept=".png,.jpg,.jpeg,.txt,.log" aria-describedby="{{ f }}-file-hint"><p class="hint" id="{{ f }}-file-hint">PNG, JPEG, TXT or LOG, up to 5 MB.</p></div>
+    <div class="form-actions">{{ submit('Report defect', f, 'defect-submit') }}<a class="button is-quiet" href="{{ back }}">Cancel</a>{{ draft_note(f) }}</div>
+  </form>
+  <aside class="side-notes" aria-label="Effect of this report">
+    <h2>Effect on sign-off</h2>
+    <dl class="effect-list">
+      <div><dt class="severity is-critical">Critical</dt><dd>Blocks this build and carries to later builds with the same platform and configuration until the fix is verified there.</dd></div>
+      <div><dt>Major, Minor, Cosmetic</dt><dd>Shows as a warning to acknowledge before sign-off.</dd></div>
+    </dl>
+    <p>Priority never changes whether a build can be signed off.</p>
+    {% if item and item.current %}<h3>Linked evidence</h3><p>{{ item.code }}, attempt {{ item.current.sequence }} on Build {{ source.number }}, recorded {{ item.current.recorded_at|stamp(true) }}.</p>{{ result(item.result) }}{% endif %}
+  </aside>
+</div>
+{% endif %}
+{% endblock %}

@@ -23,6 +23,7 @@ def signoff_button_disabled(page):
 
 
 @pytest.mark.smoke
+@pytest.mark.usefixtures("one_check")
 def test_m1_same_build_retest(app, server, browser):
     # 1. Register Swordster 1047, Linux, develop, Debug, a1b2c3d. Expect Pending.
     response, page = register(browser, server)
@@ -39,7 +40,7 @@ def test_m1_same_build_retest(app, server, browser):
     assert response.status_code == 200
     assert page.text("readiness") == "Blocked"
     assert [r["attrs"]["data-kind"] for r in page.all("reason")] == ["fail"]
-    assert page.text("reason") == "Required check TC-005 failed"
+    assert page.text("reason").startswith("Required check TC-005 failed")
     assert signoff_button_disabled(page)
 
     # 3. Approve directly against the server at the current revision: 409, no record.
@@ -54,7 +55,8 @@ def test_m1_same_build_retest(app, server, browser):
 
     # 4. Reload: the failure and note remain. Retest with Pass. Expect Ready.
     assert page.text("result-TC-005") == "Fail"
-    assert page.text("attempt-TC-005-1").startswith("#1 Fail Attack ignored after pause.")
+    assert page.text("attempt-TC-005-1").startswith("Attempt 1Fail")
+    assert "Attack ignored after pause." in page.text("attempt-TC-005-1")
     response, page = record(
         browser,
         server,

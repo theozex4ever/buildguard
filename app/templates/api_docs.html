@@ -1,0 +1,170 @@
+{%- set schemas = doc.components.schemas -%}
+{%- macro name_of(reference) -%}{{ reference['$ref'].rsplit('/', 1)[1] }}{%- endmacro -%}
+{%- macro schema_link(name) -%}<a class="link id" href="#schema-{{ name }}">{{ name }}</a>{%- endmacro -%}
+{%- macro type_of(schema) -%}
+  {%- if '$ref' in schema -%}{{ schema_link(name_of(schema)) }}
+  {%- elif 'anyOf' in schema -%}{% for option in schema.anyOf %}{{ type_of(option) }}{{ ' or ' if not loop.last }}{% endfor %}
+  {%- elif schema.type == 'array' -%}list of {{ type_of(schema['items']) }}
+  {%- elif schema.type is string -%}{{ schema.format or schema.type }}
+  {%- else -%}{{ schema.format or schema.type[0] }} or null
+  {%- endif -%}
+{%- endmacro -%}
+{%- macro limits(schema) -%}
+  {%- if schema.enum -%}
+  <span class="values">{% for value in schema.enum if value is not none %}<code>{{ value }}</code>{{ ' ' if not loop.last }}{% endfor %}</span>
+  {%- endif -%}
+  {%- if schema.maxLength %} Up to {{ '{:,}'.format(schema.maxLength) }} characters.{% endif -%}
+  {%- if schema.default is defined %} Default {{ schema.default }}.{% endif -%}
+{%- endmacro -%}
+{%- macro fields(rows, caption) -%}
+<table>
+  <caption class="sr-only">{{ caption }}</caption>
+  <thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Details</th></tr></thead>
+  <tbody>
+  {% for row in rows %}
+  <tr>
+    <th scope="row"><span class="id">{{ row.name }}</span>{% if row.optional %} <span class="muted small">optional</span>{% endif %}</th>
+    <td>{{ type_of(row.schema) }}</td>
+    <td>{{ row.description or row.schema.description or '' }} {{ limits(row.schema) }}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{%- endmacro -%}
+{%- macro schema_fields(name) -%}
+  {%- set schema = schemas[name] -%}
+  {%- set rows = [] -%}
+  {%- for field, value in schema.properties.items() -%}
+    {%- set _ = rows.append({'name': field, 'schema': value, 'optional': field not in schema.required}) -%}
+  {%- endfor -%}
+  {{ fields(rows, name ~ ' fields') }}
+{%- endmacro -%}
+{%- macro sample(value, label) -%}
+<figure>
+  <figcaption class="small muted">{{ label }}</figcaption>
+  <pre tabindex="0"><code>{{ pretty(value) }}</code></pre>
+</figure>
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API reference · BuildGuard</title>
+  <link rel="icon" href="{{ static_url('img/mark.svg') }}" type="image/svg+xml">
+  {% for sheet in ['tokens', 'base', 'docs'] %}
+  <link rel="stylesheet" href="{{ static_url('css/' ~ sheet ~ '.css') }}">
+  {% endfor %}
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="bar">
+    <a class="brand" href="/"><img src="{{ static_url('img/mark.svg') }}" alt="" width="24" height="24">BuildGuard</a>
+    <a class="link" href="/api/openapi.json">openapi.json</a>
+  </header>
+  <div class="layout">
+    <nav class="toc" aria-label="API reference">
+      {% for tag in doc.tags %}
+      <h2><a href="#tag-{{ loop.index }}">{{ tag.name }}</a></h2>
+      <ul>
+        {% for path, methods in doc.paths.items() %}{% for method, op in methods.items() if tag.name in op.tags %}
+        <li><a href="#{{ op.operationId }}">{{ op.summary }}</a></li>
+        {% endfor %}{% endfor %}
+      </ul>
+      {% endfor %}
+      <h2><a href="#errors">Errors</a></h2>
+      <h2><a href="#schemas">Schemas</a></h2>
+    </nav>
+
+    <main id="main" tabindex="-1">
+      <h1>API reference</h1>
+      <p class="lead">{{ doc.info.description }}</p>
+      <ul class="notes">
+        <li>Send and receive JSON. Only evidence uploads use <code>multipart/form-data</code>.</li>
+        <li>Times are UTC in ISO 8601, such as <code>2026-12-20T10:05:00Z</code>.</li>
+        <li>A write sends the <code>revision</code> it was based on. If the record has changed
+          since, the API answers 409 with the current revision and saves nothing. After a lost
+          response, read the record again before you resubmit.</li>
+      </ul>
+
+      {% for tag in doc.tags %}
+      <section aria-labelledby="tag-{{ loop.index }}">
+        <h2 id="tag-{{ loop.index }}">{{ tag.name }}</h2>
+        <p class="muted">{{ tag.description }}</p>
+        {% for path, methods in doc.paths.items() %}{% for method, op in methods.items() if tag.name in op.tags %}
+        <article id="{{ op.operationId }}" aria-labelledby="{{ op.operationId }}-title">
+          <h3 id="{{ op.operationId }}-title">{{ op.summary }}</h3>
+          <p class="route"><span class="method is-{{ method }}">{{ method|upper }}</span> <code>{{ path }}</code></p>
+          {% if op.description %}<p>{{ op.description }}</p>{% endif %}
+
+          {% if op.parameters %}
+          <h4>Parameters</h4>
+          {% set rows = [] %}
+          {% for p in op.parameters %}
+            {% set _ = rows.append({'name': p.name, 'schema': p.schema, 'description': p.description, 'optional': not p.required}) %}
+          {% endfor %}
+          {{ fields(rows, op.summary ~ ' parameters') }}
+          {% endif %}
+
+          {% if op.requestBody %}
+          {% for media_type, content in op.requestBody.content.items() %}
+          {% set name = name_of(content.schema) %}
+          <h4>Body <span class="muted small">{{ media_type }}</span></h4>
+          {{ schema_fields(name) }}
+          {% if media_type == 'application/json' %}{{ sample(schemas[name].examples[0], 'Example body') }}{% endif %}
+          {% endfor %}
+          {% endif %}
+
+          <h4>Responses</h4>
+          <table class="responses">
+            <caption class="sr-only">{{ op.summary }} responses</caption>
+            <thead><tr><th scope="col">Status</th><th scope="col">Meaning</th><th scope="col">Body</th></tr></thead>
+            <tbody>
+            {% for status, response in op.responses.items() %}
+            {% set found = doc.components.responses[name_of(response)] if '$ref' in response else response %}
+            <tr>
+              <th scope="row" class="num">{{ status }}</th>
+              <td>{{ found.description }}</td>
+              <td>{% for media_type, content in (found.content or {}).items() %}{% if '$ref' in content.schema %}{{ type_of(content.schema) }}{% else %}{{ media_type }}{% endif %}{% endfor %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </article>
+        {% endfor %}{% endfor %}
+      </section>
+      {% endfor %}
+
+      <section aria-labelledby="errors">
+        <h2 id="errors">Errors</h2>
+        <p class="muted">Every failure has the same shape. Branch on <code>code</code>; the message may be reworded.</p>
+        {{ sample(schemas.Error.examples[0], 'A stale write, 409') }}
+        {{ sample(doc.components.responses.InvalidFields.content['application/json'].example, 'A refused field, 422') }}
+      </section>
+
+      <section aria-labelledby="schemas">
+        <h2 id="schemas">Schemas</h2>
+        {% for name, schema in schemas.items() %}
+        <article id="schema-{{ name }}" aria-labelledby="schema-{{ name }}-title">
+          <h3 id="schema-{{ name }}-title" class="id">{{ name }}</h3>
+          {% if schema.description %}<p>{{ schema.description }}</p>{% endif %}
+          {% if name == 'Error' %}
+          {% set rows = [] %}
+          {% for field, value in schema.properties.error.properties.items() %}
+            {% set _ = rows.append({'name': 'error.' ~ field, 'schema': value, 'optional': field not in schema.properties.error.required}) %}
+          {% endfor %}
+          {{ fields(rows, 'Error fields') }}
+          {% else %}
+          {{ schema_fields(name) }}
+          {% endif %}
+          <details>
+            <summary>Example</summary>
+            <pre tabindex="0"><code>{{ pretty(schema.examples[0]) }}</code></pre>
+          </details>
+        </article>
+        {% endfor %}
+      </section>
+    </main>
+  </div>
+</body>
+</html>

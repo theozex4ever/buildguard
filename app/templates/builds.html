@@ -1,34 +1,39 @@
-{% extends "base.html" %}
-{% from "_macros.html" import readiness %}
+{% extends "partial.html" if partial else "base.html" %}
+{% from "_macros.html" import icon, readiness, signoff, strip, register_button, empty, notices, filter_form, filter_select, filter_search, build_url %}
 {% block title %}Builds{% endblock %}
+{% block live %} data-live{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>Builds</h1></div></div>
-{% if builds %}
-<div class="panel is-flush">
-  <table class="table builds" data-testid="builds-table">
-    <thead>
-      <tr><th scope="col">Build</th><th scope="col">Project</th><th scope="col">Branch</th>
-        <th scope="col">Target</th><th scope="col">Readiness</th><th scope="col">QA sign-off</th></tr>
-    </thead>
-    <tbody>
-      {% for b in builds %}
-      <tr data-testid="build-row-{{ b.id }}">
-        <th scope="row"><a class="link is-cover num" href="{{ url_for('main.build_detail', build_id=b.id) }}">{{ b.number }}</a></th>
-        <td>{{ b.project }}</td>
-        <td class="cell-branch"><span class="clip id">{{ b.branch }}</span></td>
-        <td class="cell-target">{{ b.platform }} {{ b.configuration }}</td>
-        <td>{{ readiness(b.readiness) }}</td>
-        <td class="cell-sign">{% if b.signed_off %}<span class="state is-approved"><svg class="icon" aria-hidden="true"><use href="#i-check"/></svg>Signed off</span>{% else %}<span class="muted">Not signed off</span>{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div>
+{% set total = snap.builds|length %}
+{% set filtered = filters.values()|select|list %}
+<header class="page-head"><h1 tabindex="-1">Builds</h1>{{ register_button() }}</header>
+{{ notices() }}
+{% if not total %}
+{% call empty('No builds yet', 'Register the first Swordster build to get its checklist.') %}{{ register_button(False) }}{% endcall %}
 {% else %}
-<div class="empty" data-testid="empty-builds">
-  <h2>No builds yet</h2>
-  <p>Register a build to snapshot its checklist and start recording results.</p>
-  <a class="button is-primary" href="{{ url_for('main.new_build') }}">Register build</a>
-</div>
-{% endif %}
+{% call filter_form(url_for('main.builds'), 'Filter builds') %}
+  {{ filter_search('Number or branch', filters.q) }}
+  {{ filter_select('platform', 'Platform', filters.platform, platforms|map('string')|list|zip_self) }}
+  {{ filter_select('readiness', 'Readiness', filters.readiness, readiness_options|list|zip_self) }}
+  {% if filtered %}<a class="button is-quiet" id="clear-filters" href="{{ url_for('main.builds') }}">Clear filters</a>{% endif %}
+  <p class="filter-count" data-testid="filter-count"{% if filtered %} data-announce{% endif %}>{{ rows|length ~ ' of ' ~ total ~ ' builds' if filtered else total|plural('build') }}, newest first</p>
+{% endcall %}
+{% if not rows %}
+{% call empty('No builds match', 'Try another number or branch, or clear the filters.') %}<a class="button" href="{{ url_for('main.builds') }}">Clear filters</a>{% endcall %}
+{% else %}
+<div class="panel is-flush"><table class="table builds" role="table" data-testid="builds-table">
+  <thead role="rowgroup"><tr role="row">{% for h in ('Build', 'Target', 'Branch', 'Required passed', 'Readiness', 'QA sign-off', 'Registered') %}<th scope="col" role="columnheader">{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody role="rowgroup">
+  {% for r in rows %}{% set b = r.build %}
+  <tr role="row" id="build-{{ b.id }}" data-testid="build-row-{{ b.id }}">
+    <th scope="row" role="rowheader" class="cell-build"><a class="link num is-cover" href="{{ build_url(b) }}" aria-label="Build {{ b.number }}, {{ b.target }}">{{ b.number }}</a></th>
+    <td role="cell" class="cell-target">{{ b.target }}</td>
+    <td role="cell" class="cell-branch"><span class="id clip" title="{{ b.branch }}">{{ b.branch }}</span></td>
+    <td role="cell" class="cell-checks">{{ strip(b) }}<span class="muted small">{{ r.decision.counts.passed }} of {{ r.decision.counts.required }}<span class="sr-only"> required passed</span></span></td>
+    <td role="cell" class="cell-ready">{{ readiness(r.readiness) }}</td>
+    <td role="cell" class="cell-sign">{{ signoff(b) }}</td>
+    <td role="cell" class="cell-date muted">{{ b.created_at|stamp }}</td>
+  </tr>
+  {% endfor %}
+  </tbody></table></div>
+{% endif %}{% endif %}
 {% endblock %}

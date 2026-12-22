@@ -1,0 +1,30 @@
+{% extends "partial.html" if partial else "base.html" %}
+{% from "_macros.html" import icon, notices %}
+{% block title %}Walkthrough{% endblock %}
+{% block live %} data-live{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1 tabindex="-1">Walkthrough</h1><p class="build-meta">One failure, from report to verified fix and sign-off. Everything here is synthetic.</p></div></header>
+{{ notices() }}
+<div class="demo-layout">
+  <section aria-labelledby="story-title"><h2 id="story-title" class="sr-only">Steps</h2>
+  {% if guide %}<ol class="steps panel is-flush">{% for s in guide %}
+    <li class="step{{ ' is-done' if s.done }}"><span class="step-mark">{% if s.done %}{{ icon('check') }}<span class="sr-only">Done</span>{% else %}{{ loop.index }}{% endif %}</span>
+      <div><h3>{{ s.title }}</h3><p>{{ s.text }}</p><a class="button is-small" href="{{ url_for(s.link, **s['values']) }}">{{ s.action }}{{ icon('next') }}</a></div></li>{% endfor %}</ol>
+  {% else %}<div class="empty"><h2>The story needs builds 1047 and 1048</h2><p>Load “Verification in progress” to follow it, or register both Linux Debug builds yourself and fail a check on 1047.</p></div>{% endif %}
+  {% set target = snap.newest_builds[0] if snap.newest_builds else none %}
+  {% if target %}<section class="panel try" aria-labelledby="try-title"><h2 id="try-title" class="panel-title">Try to break it</h2>
+    <ul class="tries">
+      <li><div><h3>Skip the interface</h3><p>Ask the API to sign off Build {{ target.number }} directly. It applies the same rules as the page.</p></div>
+        <button type="button" class="button is-small needs-js" data-action="direct-approval" data-build="{{ target.id }}" data-revision="{{ target.revision }}">Request sign-off</button></li>
+      <li><div><h3>Conflict with another tester</h3><p>Open Build {{ target.number }} and start a Fail note. Then press this from a second tab and save your note: nothing is overwritten and your text is kept.</p></div>
+        <form method="post" action="{{ url_for('main.demo_elsewhere') }}"><input type="hidden" name="build_id" value="{{ target.id }}"><button class="button is-small" id="demo-elsewhere">Record as someone else</button></form></li>
+      <li><div><h3>Lose the connection</h3><p>Type a note, stop the server, then save or reload. The draft stays in your browser until it’s saved.</p></div></li>
+    </ul>
+    <pre id="exchange" tabindex="0" aria-label="HTTP exchange" hidden></pre></section>{% endif %}
+  </section>
+  <aside class="panel" aria-labelledby="scenario-title"><h2 id="scenario-title" class="panel-title">Demo data</h2>
+    <form method="post" action="{{ url_for('main.load_scenario') }}" class="form is-compact">
+      <fieldset class="choice scenarios" aria-labelledby="scenario-title">{% for id, s in scenarios.items() %}<label class="scenario"><input type="radio" name="scenario" value="{{ id }}"{{ ' checked' if loop.first }}><span><strong>{{ s[0] }}</strong><span>{{ s[1] }}</span></span></label>{% endfor %}</fieldset>
+      <button class="button">Load this data</button><p class="hint">Replaces every record in this demo database.</p></form></aside>
+</div>
+{% endblock %}

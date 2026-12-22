@@ -1,0 +1,83 @@
+{% extends "partial.html" if partial else "base.html" %}
+{% from "_macros.html" import icon, result, severity, defect_status, defect_link, build_link, build_url, notices, event, form_error, input, textarea, select, choice, submit, draft_note, evidence, upload %}
+{% block title %}{{ page.key }} {{ page.title }}{% endblock %}
+{% block live %} data-live{% endblock %}
+{% block content %}
+{% set d, origin = page.defect, page.origin %}
+{% set field_errors = error.errors if error and error.errors is defined else {} %}
+{% set outcome = {'reported': 'Reported', 'reproduced': 'Still reproduces', 'verified': 'Fix verified'} %}
+<header class="page-head defect-head"><div>
+  {% if verify %}<a class="back" href="{{ build_url(verify) }}">{{ icon('back') }}Build {{ verify.number }}</a>{% else %}<a class="back" href="{{ url_for('main.defects') }}">{{ icon('back') }}Defects</a>{% endif %}
+  <h1 tabindex="-1"><span class="id">{{ d.key }}</span> {{ d.title }}</h1>
+  <p class="build-meta">{{ severity(d.severity) }}<span>{{ d.priority }} priority</span>{{ defect_status(d) }}</p></div>
+  <div class="head-actions"><a class="button" href="{{ url_for('main.edit_defect_form', key=d.key) }}">{{ icon('draft') }}Edit report</a></div></header>
+{{ notices() }}
+<div class="defect-layout">
+  <div class="defect-main">
+    <section class="panel" aria-labelledby="report-title"><h2 id="report-title" class="panel-title">Report</h2>
+      <dl class="report"><div><dt>Steps</dt><dd class="prose">{{ d.steps }}</dd></div><div><dt>Expected</dt><dd class="prose">{{ d.expected }}</dd></div><div><dt>Actual</dt><dd class="prose">{{ d.actual }}</dd></div></dl>
+      {% if d.disposition %}<p class="disposition"><strong>{{ d.disposition }}.</strong> {{ d.disposition_reason }}{% if page.duplicate_of %} Original: {{ defect_link(page.duplicate_of) }}{% endif %}</p>{% endif %}
+      {% if page.duplicates %}<p class="disposition">Also reported as {% for x in page.duplicates %}{{ defect_link(x) }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+      {{ evidence(page.evidence) }}
+      {% set ef = 'evidence-' ~ d.key %}
+      {{ upload(ef, url_for('main.add_defect_evidence', key=d.key), field_errors if failed_form == ef else {}, error if failed_form == ef else none) }}
+    </section>
+    <section class="panel" aria-labelledby="obs-title"><h2 id="obs-title" class="panel-title">Seen on builds</h2>
+      <ol class="observations" data-testid="observations">{% for o in d.observations %}{% set b = snap.builds[o.build_id] %}
+        <li><span class="event-icon {{ 'is-ready' if o.outcome == 'verified' else 'is-blocked' }}">{{ icon('check' if o.outcome == 'verified' else 'cross') }}</span><div><p><strong>{{ outcome[o.outcome] }}</strong> on {{ build_link(b, o.case_code) }}, {{ b.target }}</p><p class="prose">{{ o.notes }}</p><p class="muted small">{{ o.recorded_at|stamp }}</p></div></li>{% endfor %}</ol></section>
+    {% if not d.disposition %}
+    {% set of = 'observe-' ~ d.key %}{% set here = failed_form == of %}{% set oe = field_errors if here else {} %}
+    <section class="panel" id="verify" aria-labelledby="{{ of }}-title"><h2 id="{{ of }}-title" class="panel-title" tabindex="-1">{{ 'Verify the fix' if page.later and not d.settled else 'Record what you saw' }}</h2>
+      {% if not page.later and not d.settled %}
+      <p>A fix has to be checked on a build newer than {{ page.last_seen.number }}. Register a later {{ origin.target }} build, then verify it here.</p>
+      <a class="button" href="{{ url_for('main.new_build', platform=origin.platform, configuration=origin.configuration) }}">{{ icon('plus') }}Register build</a>
+      {% endif %}
+      {% set chosen = (draft.build_id if here else verify.id if verify else page.later[0].id if page.later else '')|string %}
+      <form class="form" method="post" action="{{ url_for('main.observe_defect', key=d.key) }}" novalidate data-draft="{{ of }}" data-testid="observe-form">
+        {% if here %}{{ form_error(error, of, changes) }}{% endif %}
+        <input type="hidden" name="revision" value="{{ d.revision }}"><input type="hidden" name="seen" value="{{ snap.version }}">
+        {% set options = [] %}{% for b in page.candidates %}{% set _ = options.append((b.id, 'Build ' ~ b.number ~ ', ' ~ b.target)) %}{% endfor %}
+        {{ select(of, 'build_id', 'Build you tested', chosen, options, oe, placeholder='Choose a build') }}
+        {% if d.case_code %}{% for tested in page.candidates %}{% set item = tested.item(d.case_code) %}{% if item %}
+        <p class="form-context" data-build-context="{{ tested.id }}"{% if tested.id|string != chosen %} hidden{% endif %}>{{ d.case_code }} on Build {{ tested.number }}: {{ result(item.result) }} <span class="muted">{{ item.current.notes if item.current else 'No attempt yet. You can run it first from the checklist.' }}</span></p>{% endif %}{% endfor %}{% endif %}
+        {{ choice(of, 'outcome', 'What you saw', draft.outcome if here else '', [('verified', 'Fix verified', 'check', 'pass'), ('reproduced', 'Still reproduces', 'cross', 'fail')], oe) }}
+        {{ textarea(of, 'notes', 'How you tested it', draft.notes if here else '', oe) }}
+        <div class="form-actions">{{ submit('Save observation', of, 'observe-submit') }}{{ draft_note(of) }}</div>
+        <p class="hint">This doesn’t change any checklist result or any earlier build.</p></form>
+    </section>{% endif %}
+  </div>
+  <aside class="defect-side" aria-label="Status and effect">
+    <section class="panel"><h2 class="panel-title">Status</h2>
+      <p class="status-now" data-testid="defect-status">{{ d.status }}</p>
+      <p class="hint">{% if d.status == 'Open' %}Nobody has claimed a fix yet.{% elif d.status == 'In Progress' %}A fix is being worked on.{% elif d.status == 'Ready for Verification' %}A fix is claimed{% if page.claimed %} in Build {{ page.claimed.number }}{% endif %}. It stays unresolved until QA verifies it.{% elif d.status == 'Verified' %}QA confirmed the fix on a specific build.{% elif d.status == 'Reopened' %}The problem needs another look.{% elif d.disposition %}Closed as {{ d.disposition }}, without a fix.{% else %}Investigation and verification are complete.{% endif %}</p>
+      {% if d.disposition == 'Cannot Reproduce' and d.severity == 'Critical' %}<p class="hint">A Critical report nobody can reproduce still blocks sign-off.</p>{% endif %}
+      {% set sf = 'status-' ~ d.key %}
+      {% if page.moves %}<form method="post" action="{{ url_for('main.defect_status', key=d.key) }}" class="status-form" novalidate>
+        {% if failed_form == sf %}{{ form_error(error, sf, changes) }}{% endif %}
+        <input type="hidden" name="revision" value="{{ d.revision }}"><input type="hidden" name="seen" value="{{ snap.version }}">
+        {% if 'Ready for Verification' in page.moves and page.later %}{% set options = [] %}{% for b in page.later %}{% set _ = options.append((b.id, 'Build ' ~ b.number)) %}{% endfor %}{{ select(sf, 'claimed_build_id', 'Fix claimed in', page.later[0].id, options) }}{% endif %}
+        <div class="form-actions">{% for m in page.moves %}<button type="submit" class="button" id="move-{{ m|lower|replace(' ', '-') }}" name="status" value="{{ m }}">{{ {'In Progress': 'Start progress' if d.status != 'Ready for Verification' else 'Withdraw claim', 'Ready for Verification': 'Mark ready for verification', 'Closed': 'Close defect'}[m] }}</button>{% endfor %}</div></form>{% endif %}
+      {% if d.disposition %}{% set nf = 'reopen-' ~ d.key %}
+      <details class="past" id="reopen"{% if failed_form == nf %} open{% endif %}><summary>Reopen this report</summary>
+        <form class="form is-compact" method="post" action="{{ url_for('main.reopen_defect', key=d.key) }}" novalidate>
+          {% if failed_form == nf %}{{ form_error(error, nf, changes) }}{% endif %}<input type="hidden" name="revision" value="{{ d.revision }}"><input type="hidden" name="seen" value="{{ snap.version }}">
+          {{ textarea(nf, 'reason', 'Reason', draft.reason if failed_form == nf else '', field_errors if failed_form == nf else {}, rows=2) }}
+          <div class="form-actions">{{ submit('Reopen', nf, primary=False) }}</div></form></details>
+      {% else %}{% set xf = 'disposition-' ~ d.key %}{% set here = failed_form == xf %}{% set xe = field_errors if here else {} %}
+      <details class="past" id="disposition"{% if here %} open{% endif %}><summary>Close without a fix</summary>
+        <form class="form is-compact" method="post" action="{{ url_for('main.disposition_defect', key=d.key) }}" novalidate data-testid="disposition-form">
+          {% if here %}{{ form_error(error, xf, changes) }}{% endif %}<input type="hidden" name="revision" value="{{ d.revision }}"><input type="hidden" name="seen" value="{{ snap.version }}">
+          {{ select(xf, 'disposition', 'Assessment', draft.disposition if here else '', rules.DISPOSITIONS|zip_self, xe, placeholder='Choose one') }}
+          <div class="only-duplicate">{% set options = [] %}{% for x in snap.recent_defects if x.key != d.key and not x.duplicate_of_id %}{% set _ = options.append((x.key, x.key ~ ' ' ~ x.title)) %}{% endfor %}{{ select(xf, 'duplicate_of', 'Original defect', draft.duplicate_of if here else '', options, xe, placeholder='Choose the original') }}</div>
+          {{ textarea(xf, 'reason', 'Explanation', draft.reason if here else '', xe, rows=2) }}
+          <div class="form-actions">{{ submit('Close report', xf, primary=False) }}</div></form></details>{% endif %}
+    </section>
+    <section class="panel"><h2 class="panel-title">Effect on each build</h2>
+      <ul class="effects" data-testid="effects">{% for b, s in page.effects %}<li><a class="link" href="{{ build_url(b) }}">{{ b.number }}</a><span class="muted">{{ b.target }}</span>{% if s.standing.unresolved %}{% if d.severity == 'Critical' %}<span class="state is-blocked">{{ icon('stop') }}<span>Blocks</span></span>{% else %}<span class="state is-warn">{{ icon('warning') }}<span>Warning</span></span>{% endif %}{% else %}<span class="state is-ready">{{ icon('check') }}<span>{{ 'No effect' if s.standing.dispositioned else 'Verified' }}</span></span>{% endif %}</li>{% endfor %}</ul>
+      <p class="hint">Verifying a later build never clears an earlier one.</p></section>
+    <section class="panel"><h2 class="panel-title">Origin</h2>
+      <dl class="facts is-stacked"><div><dt>Build</dt><dd>{{ build_link(origin, d.case_code) }}, {{ origin.target }}</dd></div><div><dt>Check</dt><dd>{% if d.case_code %}<a class="link id" href="{{ build_url(origin, d.case_code) }}">{{ d.case_code }}</a>{% if page.origin_attempt %}, attempt {{ page.origin_attempt }}{% endif %}{% else %}Exploratory{% endif %}</dd></div><div><dt>Reported</dt><dd>{{ d.created_at|stamp }}</dd></div></dl></section>
+    <details class="panel" id="defect-timeline"><summary><h2 class="panel-title">Timeline</h2></summary><ol class="timeline">{% for e in page.events %}{{ event(e) }}{% endfor %}</ol></details>
+  </aside>
+</div>
+{% endblock %}
