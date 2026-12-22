@@ -259,6 +259,37 @@ def test_a_critical_report_is_not_a_duplicate_of_a_milder_one():
     assert h.readiness(b) == "Blocked"
 
 
+def test_an_original_stays_critical_while_a_critical_report_relies_on_it():
+    b1047, b1048 = h.passing(1047), h.passing(1048)
+    original, copy = h.report(b1047), h.report(b1047)
+    h.close_as(copy, "Duplicate", duplicate_of=original)
+
+    with pytest.raises(ValidationError) as caught:
+        h.edit(original, severity="Minor")
+    assert copy in caught.value.errors["severity"]
+    assert h.defect(original).severity == "Critical"
+    assert h.readiness(b1048) == "Blocked", "nobody verified a fix"
+
+    h.edit(original, title="Clearer title")
+    h.edit(copy, severity="Minor")
+    h.edit(original, severity="Minor")
+    assert h.readiness(b1048) == "Ready", "both reports were reassessed"
+
+
+def test_a_duplicate_cannot_become_critical_before_its_original():
+    b = h.passing()
+    original, copy = h.report(b, "Minor"), h.report(b, "Minor")
+    h.close_as(copy, "Duplicate", duplicate_of=original)
+
+    with pytest.raises(ValidationError) as caught:
+        h.edit(copy, severity="Critical")
+    assert original in caught.value.errors["severity"]
+
+    h.edit(original, severity="Critical")
+    h.edit(copy, severity="Critical")
+    assert h.readiness(b) == "Blocked"
+
+
 def test_a_critical_verified_on_one_target_stays_listed_while_it_blocks_another():
     linux, windows = h.passing(1047), h.passing(1047, platform="Windows")
     key = h.report(linux)

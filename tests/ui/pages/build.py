@@ -57,6 +57,12 @@ class BuildPage(BasePage):
     def type_note(self, code: str, note: str) -> None:
         self.type_into(self._note(code), note)
 
+    def add_to_note(self, code: str, text: str) -> None:
+        self.css(self._note(code)).send_keys(text)
+
+    def is_note_open(self, code: str) -> bool:
+        return self.css(self._note(code)).is_displayed()
+
     def note(self, code: str) -> str:
         return self.css(self._note(code)).get_property("value")
 

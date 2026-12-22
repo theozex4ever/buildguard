@@ -1,8 +1,11 @@
 """Working through a checklist (EXEC-01 to EXEC-05) and recovering from interruptions."""
 
+from threading import Event
+
 import pytest
 from selenium.webdriver.common.keys import Keys
 
+from app import services
 from tests.services import helpers as records
 
 FAILURE = "Attack ignored after pause."
@@ -163,6 +166,36 @@ def test_unsaved_note_survives_a_reload(build_page, b1047):
     build_page.reload()
     assert build_page.draft_label("TC-005") == ""
     assert build_page.history("TC-005") == [("Fail", FAILURE)]
+
+
+def test_text_typed_while_a_note_is_saving_is_kept(build_page, b1047, monkeypatch):
+    asked, answer = Event(), Event()
+    record_attempt = services.record_attempt
+
+    def slow(*args, **kwargs):
+        asked.set()
+        answer.wait(timeout=10)
+        return record_attempt(*args, **kwargs)
+
+    monkeypatch.setattr(services, "record_attempt", slow)
+    build_page.open(b1047)
+    build_page.start("TC-005", "Fail")
+    build_page.type_note("TC-005", FAILURE)
+
+    def save_and_keep_typing():
+        build_page.click('[data-testid="save-TC-005"]')
+        assert asked.wait(timeout=10)
+        build_page.add_to_note("TC-005", " Also on battery.")
+        answer.set()
+
+    build_page.write(save_and_keep_typing)
+
+    assert build_page.note("TC-005") == f"{FAILURE} Also on battery."
+    assert build_page.draft_label("TC-005") == "Unsaved Fail"
+    assert build_page.is_note_open("TC-005")
+    assert build_page.history("TC-005") == [("Fail", FAILURE)]
+    build_page.reload()
+    assert build_page.note("TC-005") == f"{FAILURE} Also on battery."
 
 
 def test_stale_save_shows_the_other_change_and_keeps_the_note(server, browser, build_page, b1047):

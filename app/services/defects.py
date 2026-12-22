@@ -345,6 +345,8 @@ def edit_defect(key: str, data) -> None:
         with _impact(session, defect):
             for name, value in values.items():
                 setattr(defect, name, value)
+            if "severity" in changed and (gap := _milder_original(session, defect)):
+                raise ValidationError({"severity": gap})
         if "severity" in changed:
             title = f"{key} severity changed from {previous} to {defect.severity}"
         else:
@@ -359,27 +361,52 @@ def edit_defect(key: str, data) -> None:
         )
 
 
+def _milder_original(session: Session, defect: Defect) -> str | None:
+    """Why this severity would leave a Critical duplicate relying on a milder original.
+
+    The original blocks builds on behalf of its duplicates, so it can't rate lower."""
+    if defect.severity == rules.CRITICAL:
+        original = defect.duplicate_of_id and session.get(Defect, defect.duplicate_of_id)
+        if original and original.severity != rules.CRITICAL:
+            return (
+                f"This report is a duplicate of {original.key}, which is {original.severity}. "
+                f"Make {original.key} Critical first."
+            )
+        return None
+    critical = session.scalars(
+        select(Defect.key)
+        .where(Defect.duplicate_of_id == defect.id, Defect.severity == rules.CRITICAL)
+        .order_by(Defect.id)
+    ).all()
+    if critical:
+        return (
+            f"Critical duplicates rely on this report: {', '.join(critical)}. "
+            "Reassess their severity or reopen them first."
+        )
+    return None
+
+
 def _uncovered(session: Session, defect: Defect, original: Defect) -> str | None:
     """Why the original can't stand in for this report, if some build would lose its record.
 
     Without this, closing a Critical report against one seen elsewhere would clear a build
     where nobody has verified anything."""
+    if defect.severity == rules.CRITICAL != original.severity:
+        return (
+            f"{original.key} is {original.severity}, so it can’t stand in for a Critical report. "
+            "Correct one of the severities first."
+        )
     covering = _standings(session, original)
-    for build_id, (unresolved, severity) in sorted(_standings(session, defect).items()):
+    for build_id, (unresolved, _) in sorted(_standings(session, defect).items()):
         if not unresolved:
             continue
-        holds, original_severity = covering.get(build_id, (False, ""))
+        holds, _ = covering.get(build_id, (False, ""))
         build = session.get(Build, build_id)
         where = f"Build {build.number}, {build.platform} {build.configuration}"
         if not holds:
             return (
                 f"{original.key} isn’t unresolved on {where}, but this report is. "
                 f"Record that {original.key} reproduces there first."
-            )
-        if severity == rules.CRITICAL != original_severity:
-            return (
-                f"{original.key} is {original_severity}, so it wouldn’t block {where}. "
-                "Correct one of the severities first."
             )
     return None
 

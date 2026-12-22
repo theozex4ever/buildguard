@@ -113,6 +113,7 @@
     return true;
   };
 
+  const draftText = (key) => JSON.stringify(key ? drafts.get(key) : null);
   let submitted = null; // the write being saved, for focus afterwards
   let swaps = 0;
   document.body.addEventListener('htmx:configRequest', ({ detail }) => {
@@ -123,13 +124,15 @@
     if (detail.requestConfig.verb === 'get') return;
     const form = detail.requestConfig.elt;
     const data = detail.requestConfig.formData;
-    submitted = { form: form.id, draft: form.dataset.draft, code: form.dataset.code, quick: 'quick' in form.dataset, result: data.get('result'), key: docEl.dataset.input === 'key' };
+    submitted = { form: form.id, draft: form.dataset.draft, code: form.dataset.code, quick: 'quick' in form.dataset, typed: draftText(form.dataset.draft), later: false, result: data.get('result'), key: docEl.dataset.input === 'key' };
   });
   document.body.addEventListener('htmx:beforeSwap', ({ detail }) => {
     if (detail.target !== main) return;
     const saved = detail.requestConfig.verb !== 'get' && detail.xhr.status < 400;
     if (saved && submitted) {
-      if (submitted.draft) drafts.drop(submitted.draft);
+      // Anything typed since the request left was not saved, so it stays a draft.
+      submitted.later = draftText(submitted.draft) !== submitted.typed;
+      if (submitted.draft && !submitted.later) drafts.drop(submitted.draft);
       if (detail.requestConfig.path.endsWith('/demo/scenario')) drafts.clear();
     }
     const failedWrite = detail.xhr.status >= 400 && detail.requestConfig.verb !== 'get';
@@ -166,6 +169,7 @@
     const write = page.wrote ? submitted : null;
     if (page.wrote) submitted = null;
     if (!page.ok) return showProblem(message);
+    if (write && write.later && page.same) return keepTyping(write);
     if (write && write.code && page.same) return afterRecord(write);
     if (message) announce(message);
     if (!page.same) return arrive();
@@ -194,6 +198,12 @@
     const invalid = form && $('[aria-invalid="true"], .has-error input', form);
     const save = form && $('button[type="submit"]:not([disabled])', form);
     focusOn(invalid || save || $('h1', main), 'center');
+  }
+  function keepTyping({ draft, code }) {
+    const form = $(`form[data-draft="${draft}"]`, main);
+    if (code && form) { setOpen(code, true); form.hidden = false; }
+    if (form && !form.contains(document.activeElement)) focusOn($('textarea', form));
+    announce('Saved. What you typed since then is kept as a draft, not saved.');
   }
   function afterRecord({ code, result, quick, key }) {
     const failed = result === 'Fail';
